@@ -103,7 +103,7 @@ test("K9: a sealed piece whose text changed no longer matches its hash", opts, (
 });
 
 test("K10: a wrong ISBN check digit and an ISBN with no sealed release", opts, () => {
-  const s = run(({ dir, rj, wj }) => { const f = "seal/editions/1.0.json"; const e = rj(f); e.isbn = "9781064390681"; wj(f, e); });
+  const s = run(({ dir, rj, wj }) => { const f = "seal/editions/ani-1913-v2.r1.json"; const e = rj(f); e.isbn = "9781064390681"; wj(f, e); });
   assert.ok(failed(s).includes("K10"));
 });
 
