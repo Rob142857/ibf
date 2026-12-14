@@ -1,0 +1,239 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/book.schema.json",
+ "title": "IBF book manifest (book.json)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "release_tag": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$",
+   "maxLength": 128
+  },
+  "zone": {
+   "type": "string",
+   "enum": [
+    "r",
+    "t",
+    "f",
+    "c",
+    "h",
+    "p"
+   ]
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "collection",
+  "title",
+  "profile",
+  "release",
+  "licence",
+  "cite",
+  "visibility",
+  "text_basis"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf/0.2"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "title": {
+   "type": "string"
+  },
+  "authors": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "role"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "role": {
+      "enum": [
+       "author",
+       "editor",
+       "translator",
+       "introduction",
+       "commentary",
+       "other"
+      ]
+     }
+    }
+   }
+  },
+  "profile": {
+   "const": "page-image-book/1"
+  },
+  "release": {
+   "$ref": "#/$defs/release_tag"
+  },
+  "text_basis": {
+   "enum": [
+    "as-printed",
+    "corrected"
+   ],
+   "description": "What every line `text` in pieces/ is: the text as printed (never changed; corrections are a layer) or the text after corrections. The seal covers `text`, so this MUST be stated."
+  },
+  "language": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "BCP 47 tags of the text, e.g. [\"en\",\"egy\"]"
+  },
+  "licence": {
+   "type": "string"
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "cite": {
+   "type": "object",
+   "required": [
+    "template"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "template": {
+     "type": "string",
+     "description": "Citation template; fields {title} {author} {printed_page} {anchor}."
+    },
+    "bibliographic": {
+     "type": "string",
+     "description": "Plain full reference, e.g. Budge, 1913, vol. II."
+    }
+   }
+  },
+  "zones_used": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/zone"
+   },
+   "uniqueItems": true
+  },
+  "digit_width": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "leaf",
+    "line"
+   ],
+   "properties": {
+    "leaf": {
+     "type": "integer",
+     "minimum": 4,
+     "maximum": 6
+    },
+    "line": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 3
+    }
+   }
+  },
+  "counts": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "leaves": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "lines": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "words": {
+     "type": "integer",
+     "minimum": 0
+    }
+   }
+  },
+  "layers": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "name",
+     "file",
+     "visibility"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+     },
+     "file": {
+      "type": "string"
+     },
+     "visibility": {
+      "$ref": "#/$defs/visibility"
+     },
+     "description": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "files": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "pieces": {
+     "type": "string"
+    },
+    "lexicon": {
+     "type": "string"
+    },
+    "images": {
+     "type": "string"
+    },
+    "search_chunks": {
+     "type": "string"
+    },
+    "embeddings_manifest": {
+     "type": "string"
+    },
+    "recipes_log": {
+     "type": "string"
+    },
+    "seal": {
+     "type": "string"
+    }
+   }
+  },
+  "editions": {
+   "type": "array",
+   "items": {
+    "$ref": "ibf-edition.schema.json"
+   }
+  },
+  "speech": {
+   "type": "object",
+   "description": "OPTIONAL; planned, not in v0.2 conformance."
+  }
+ }
+}

@@ -1,0 +1,76 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/seal-manifest.schema.json",
+ "title": "IBF seal manifest (ibf-manifest/1; sealing formats v1)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "release_tag": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$",
+   "maxLength": 128
+  },
+  "piece_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3})?$"
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "collection",
+  "release",
+  "count",
+  "public",
+  "gated"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-manifest/1"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "release": {
+   "$ref": "#/$defs/release_tag"
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "public": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "h"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/piece_id"
+     },
+     "h": {
+      "$ref": "#/$defs/hex96"
+     }
+    }
+   }
+  },
+  "gated": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/hex96"
+   }
+  }
+ }
+}

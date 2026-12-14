@@ -1,0 +1,68 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/images.schema.json",
+ "title": "IBF images index (images.json)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "collection",
+  "visibility",
+  "leaves"
+ ],
+ "properties": {
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "url_template": {
+   "type": "string",
+   "description": "e.g. /img/{leaf}/w{width}.webp; signed and short-lived unless visibility is public (rule L1)."
+  },
+  "leaves": {
+   "type": "object",
+   "propertyNames": {
+    "pattern": "^[0-9]{4,6}$"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "file"
+    ],
+    "properties": {
+     "file": {
+      "type": "string",
+      "description": "Relative path in a bundle, or a key on the server."
+     },
+     "visibility": {
+      "$ref": "#/$defs/visibility"
+     },
+     "width": {
+      "type": "integer"
+     },
+     "height": {
+      "type": "integer"
+     }
+    }
+   }
+  }
+ }
+}

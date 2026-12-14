@@ -1,0 +1,18 @@
+{
+ "format": "ibf-release/1",
+ "publisher": "did:example:EXAMPLE",
+ "collection": "ani-1913-v2",
+ "release": "stage0/ani-1913-v2/2026-11-25c",
+ "count": 5,
+ "release_root": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+ "manifest_hash": "e450fc080a6129fa3963b8be8bcc5d5cdd6da2e684e692fcb8d82bf244cc130bd734ee60b45b401861522f6af8754ba3",
+ "prev_release_root": "",
+ "sig_alg": "ML-DSA-87",
+ "text_basis": "as-printed",
+ "embeddings_manifest_hash": "",
+ "rights_claim": {
+  "claimant": "did:example:EXAMPLE",
+  "basis": "EXAMPLE ONLY: release_root is a placeholder until a sealing tool seals this",
+  "asserted_at": "2026-12-15T00:00:00Z"
+ }
+}

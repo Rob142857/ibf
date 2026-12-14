@@ -1,0 +1,79 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/leaf.schema.json",
+ "title": "IBF leaf record",
+ "$defs": {
+  "leaf_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}$"
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "kind",
+  "printed_page",
+  "image"
+ ],
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/leaf_id"
+  },
+  "kind": {
+   "const": "leaf"
+  },
+  "printed_page": {
+   "type": "string",
+   "description": "As printed (\"342\", \"xiv\", \"\"); not the scan sequence."
+  },
+  "width": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "height": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "review": {
+   "enum": [
+    "reviewed",
+    "partial",
+    "unreviewed"
+   ]
+  },
+  "image": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "media_type",
+    "sha3_384",
+    "bytes"
+   ],
+   "properties": {
+    "media_type": {
+     "enum": [
+      "image/webp",
+      "image/png",
+      "image/jpeg"
+     ]
+    },
+    "sha3_384": {
+     "$ref": "#/$defs/hex96"
+    },
+    "bytes": {
+     "type": "integer",
+     "minimum": 1
+    },
+    "source_sha256": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{64}$"
+    }
+   }
+  }
+ }
+}

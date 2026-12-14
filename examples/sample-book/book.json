@@ -1,0 +1,53 @@
+{
+ "format": "ibf/0.2",
+ "collection": "ani-1913-v2",
+ "title": "The Papyrus of Ani, Volume II (sample: one leaf)",
+ "authors": [
+  {
+   "name": "E. A. Wallis Budge",
+   "role": "author"
+  }
+ ],
+ "profile": "page-image-book/1",
+ "text_basis": "as-printed",
+ "release": "stage0/ani-1913-v2/2026-11-25c",
+ "language": [
+  "en"
+ ],
+ "licence": "Public domain (Budge 1913)",
+ "visibility": "public",
+ "cite": {
+  "template": "E. A. Wallis Budge, The Papyrus of Ani (London: Medici Society, 1913), vol. II, p. {printed_page} [{anchor}]",
+  "bibliographic": "Budge, 1913, vol. II"
+ },
+ "zones_used": [
+  "r",
+  "t"
+ ],
+ "digit_width": {
+  "leaf": 4,
+  "line": 2
+ },
+ "counts": {
+  "leaves": 1,
+  "lines": 4,
+  "words": 42
+ },
+ "layers": [
+  {
+   "name": "modern-names",
+   "file": "layers/modern-names.jsonl",
+   "visibility": "public",
+   "description": "Names shown in modern forms (sample record)."
+  }
+ ],
+ "files": {
+  "pieces": "pieces/",
+  "lexicon": "lexicon/entities.jsonl",
+  "images": "images.json",
+  "search_chunks": "search/chunks.jsonl",
+  "embeddings_manifest": "search/embeddings-manifest.json",
+  "recipes_log": "recipes.log",
+  "seal": "seal/"
+ }
+}

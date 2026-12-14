@@ -1,0 +1,78 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/embeddings-manifest.schema.json",
+ "title": "IBF embeddings manifest (derived data, outside the seal)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "release_tag": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$",
+   "maxLength": 128
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "collection",
+  "release",
+  "model",
+  "dimension",
+  "chunk_rule",
+  "chunks_hash"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-embeddings/1"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "release": {
+   "$ref": "#/$defs/release_tag"
+  },
+  "model": {
+   "type": "object",
+   "required": [
+    "id",
+    "version"
+   ],
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "version": {
+     "type": "string"
+    }
+   }
+  },
+  "dimension": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "chunk_rule": {
+   "type": "string",
+   "description": "Plain, exact rule (or a recipe id) to rebuild the chunks."
+  },
+  "chunks_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "vectors": {
+   "type": "string",
+   "description": "Relative path of the vectors file, or empty when only the rebuild rule ships."
+  },
+  "public_piece_hashes_only": {
+   "const": true
+  }
+ }
+}

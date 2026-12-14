@@ -1,0 +1,29 @@
+{
+ "format": "ibf-manifest/1",
+ "collection": "ani-1913-v2",
+ "release": "stage0/ani-1913-v2/2026-11-25c",
+ "count": 5,
+ "public": [
+  {
+   "id": "ani-1913-v2/0016",
+   "h": "b89e731b5f2359b355adf9e5c1c25e9536481149660e02f807408e3dbf5101dced93e4b29f894dc11e9b34181c48e3ee"
+  },
+  {
+   "id": "ani-1913-v2/0016/r01",
+   "h": "3e696deda2593f378a1eeb5cfc4996b5a60fac8f7d52eda21b9b35d013bb13a20b221ae0faf3692396421b7f9cb14dbd"
+  },
+  {
+   "id": "ani-1913-v2/0016/t01",
+   "h": "25e197a4649b861e7f64d0f0b64a9f7fdaed9b48115f1e008f0a0d069d58ebc8e8aeb2e19947a2207ca89533936932de"
+  },
+  {
+   "id": "ani-1913-v2/0016/t02",
+   "h": "672634d424e82add1ac3a053a516b5ab1f2d2826dfdb8b71be8b595c5237406c439b7b5d0a516822aaf90f4ea1c8d82f"
+  },
+  {
+   "id": "ani-1913-v2/0016/t03",
+   "h": "d08c1cbbe091699dc575a00cc4794bff654334a1f61e24faede61cf0ed5601473f0868f3c129fc913bca657532630b61"
+  }
+ ],
+ "gated": []
+}

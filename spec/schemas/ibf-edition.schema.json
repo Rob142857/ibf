@@ -1,0 +1,82 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/ibf-edition.schema.json",
+ "title": "IBF edition record (ibf-edition/1; sealing formats v1)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "edition_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.r[1-9][0-9]{0,3}$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "collection",
+  "edition",
+  "edition_id",
+  "form",
+  "sealed_release",
+  "release_digest",
+  "isbn"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-edition/1"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "edition": {
+   "type": "string"
+  },
+  "edition_id": {
+   "$ref": "#/$defs/edition_id"
+  },
+  "form": {
+   "enum": [
+    "bundle",
+    "epub",
+    "pdf"
+   ]
+  },
+  "sealed_release": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "release_digest": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "isbn": {
+   "type": "string",
+   "pattern": "^([0-9]{13})?$"
+  },
+  "publisher": {
+   "type": "string"
+  }
+ },
+ "if": {
+  "properties": {
+   "isbn": {
+    "minLength": 1
+   }
+  },
+  "required": [
+   "isbn"
+  ]
+ },
+ "then": {
+  "properties": {
+   "sealed_release": {
+    "minLength": 96
+   }
+  }
+ }
+}

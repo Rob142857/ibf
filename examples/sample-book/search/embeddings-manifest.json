@@ -1,0 +1,14 @@
+{
+ "format": "ibf-embeddings/1",
+ "collection": "ani-1913-v2",
+ "release": "stage0/ani-1913-v2/2026-11-25c",
+ "model": {
+  "id": "EXAMPLE-model",
+  "version": "0"
+ },
+ "dimension": 8,
+ "chunk_rule": "One chunk per text line; footnote lines (zone f) are their own chunks; entity chunks carry every name form.",
+ "chunks_hash": "71dc1695cf3e462d7821c60755c629c1185d79afe44e2744c8d769275090b664adc87a98d273680c82b4a70f3d081fde",
+ "vectors": "",
+ "public_piece_hashes_only": true
+}

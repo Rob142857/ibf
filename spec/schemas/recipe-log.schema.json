@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/recipe-log.schema.json",
+ "title": "IBF recipes.log entry (one JSON line)",
+ "$defs": {
+  "iso_time": {
+   "type": "string",
+   "format": "date-time",
+   "pattern": "Z$",
+   "description": "RFC 3339 UTC, ends with Z"
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  },
+  "checked_by": {
+   "type": "string",
+   "description": "\"unchecked\" or \"<name>, <YYYY-MM-DD>\"",
+   "pattern": "^(unchecked|.+, [0-9]{4}-[0-9]{2}-[0-9]{2})$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "time",
+  "recipe",
+  "input_hash",
+  "output_hash",
+  "checked_by"
+ ],
+ "properties": {
+  "time": {
+   "$ref": "#/$defs/iso_time"
+  },
+  "recipe": {
+   "type": "string"
+  },
+  "model": {
+   "type": "string"
+  },
+  "input_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "output_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "checked_by": {
+   "$ref": "#/$defs/checked_by"
+  },
+  "note": {
+   "type": "string"
+  }
+ }
+}

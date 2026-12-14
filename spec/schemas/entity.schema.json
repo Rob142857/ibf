@@ -1,0 +1,144 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/entity.schema.json",
+ "title": "IBF lexicon entity",
+ "$defs": {
+  "how_sure": {
+   "type": "string",
+   "enum": [
+    "consensus",
+    "plausible",
+    "speculative"
+   ]
+  },
+  "made_by": {
+   "type": "string",
+   "enum": [
+    "author-print",
+    "human",
+    "machine-reading",
+    "ai",
+    "ours-maker-not-recorded"
+   ]
+  },
+  "checked_by": {
+   "type": "string",
+   "description": "\"unchecked\" or \"<name>, <YYYY-MM-DD>\"",
+   "pattern": "^(unchecked|.+, [0-9]{4}-[0-9]{2}-[0-9]{2})$"
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "label",
+  "types",
+  "names",
+  "how_sure",
+  "sources",
+  "licence"
+ ],
+ "properties": {
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+([:-][a-z0-9]+)*$",
+   "description": "e.g. seshat or ent:seshat (the live Budge site uses ent:<slug>)"
+  },
+  "label": {
+   "type": "string"
+  },
+  "types": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "enum": [
+     "god",
+     "person",
+     "place",
+     "object",
+     "spell",
+     "text",
+     "other"
+    ]
+   }
+  },
+  "names": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "form",
+     "kind"
+    ],
+    "properties": {
+     "form": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "as-printed",
+       "modern",
+       "transliteration",
+       "variant",
+       "translation"
+      ]
+     },
+     "lang": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "how_sure": {
+   "$ref": "#/$defs/how_sure"
+  },
+  "external": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "wikidata": {
+     "type": "string"
+    },
+    "tla_lemma": {
+     "type": "string"
+    }
+   }
+  },
+  "sources": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "type": "string"
+   }
+  },
+  "licence": {
+   "type": "string"
+  },
+  "made_by": {
+   "$ref": "#/$defs/made_by"
+  },
+  "checked_by": {
+   "$ref": "#/$defs/checked_by"
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "status": {
+   "enum": [
+    "live",
+    "withdrawn",
+    "held-for-review"
+   ]
+  }
+ }
+}

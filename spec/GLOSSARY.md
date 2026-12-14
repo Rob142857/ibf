@@ -1,0 +1,13 @@
+# Glossary (one word per thing)
+- **collection**: one thing published (a book). Has an id such as `my-book-1900`.
+- **piece**: any citable part: a leaf, a line, or a word.
+- **leaf**: one page image of the source. Its number is the scan sequence, not the printed page.
+- **line**: one printed line of text on a leaf, with a zone letter (r running head, t text, f footnote, c caption, h hieroglyphs, p plate).
+- **layer**: records that point at pieces and never change them (corrections, modern names, notes).
+- **release**: one published state of a collection; an opaque tag. A **sealed** release has an **edition** id `<collection>.r<N>`.
+- **edition**: a fixed, sealed state (bundle, epub or pdf); it may carry an ISBN.
+- **package**: the folder (or zip) that holds a collection in IBF form.
+- **seal**: a signed commitment to the text and images of a release; proves "unchanged since sealing and who sealed", nothing more.
+- **profile**: the rules for one kind of content. v0.2 has one: `page-image-book/1`.
+- **text_basis**: whether line text is `as-printed` or `corrected`.
+- **checker / validator**: the offline program that reports PASS or FAIL for each rule K1 to K11.

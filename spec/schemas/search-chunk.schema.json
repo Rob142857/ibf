@@ -1,0 +1,91 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/search-chunk.schema.json",
+ "title": "IBF search chunk (the unit that is embedded)",
+ "$defs": {
+  "anchor_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3}(/w[0-9]{2,4})?)?$"
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  },
+  "nfc_text": {
+   "type": "string",
+   "description": "Unicode NFC, no control characters below U+0020 (checker rule K3 enforces; a schema cannot)."
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "unit",
+  "anchors",
+  "text",
+  "visibility",
+  "layer"
+ ],
+ "properties": {
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9-]+/(c|n|e|l|p)/[A-Za-z0-9._-]+$",
+   "description": "<collection>/<c text|n note|e entity|l layer|p provenance>/<local>"
+  },
+  "unit": {
+   "enum": [
+    "text",
+    "footnote",
+    "note",
+    "entity",
+    "layer-record",
+    "caption",
+    "alt-text",
+    "provenance"
+   ]
+  },
+  "anchors": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/anchor_id"
+   }
+  },
+  "text": {
+   "$ref": "#/$defs/nfc_text"
+  },
+  "layer": {
+   "type": "string",
+   "description": "\"base\", a declared layer name, or the reserved \"lexicon\" (gate = the entity record's own visibility); the access gate for the hit."
+  },
+  "entity": {
+   "type": "string",
+   "description": "Entity id in lexicon/entities.jsonl; REQUIRED when layer is \"lexicon\"."
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "licence": {
+   "type": "string"
+  }
+ },
+ "if": {
+  "properties": {
+   "layer": {
+    "const": "lexicon"
+   }
+  },
+  "required": [
+   "layer"
+  ]
+ },
+ "then": {
+  "required": [
+   "entity"
+  ]
+ }
+}

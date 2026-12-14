@@ -1,0 +1,107 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/seal-release.schema.json",
+ "title": "IBF release payload (ibf-release/1; sealing formats v1)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "release_tag": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$",
+   "maxLength": 128
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  },
+  "iso_time": {
+   "type": "string",
+   "format": "date-time",
+   "pattern": "Z$",
+   "description": "RFC 3339 UTC, ends with Z"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "publisher",
+  "collection",
+  "release",
+  "count",
+  "release_root",
+  "manifest_hash",
+  "prev_release_root",
+  "sig_alg",
+  "text_basis",
+  "rights_claim"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-release/1"
+  },
+  "publisher": {
+   "type": "string"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "release": {
+   "$ref": "#/$defs/release_tag"
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "release_root": {
+   "$ref": "#/$defs/hex96"
+  },
+  "manifest_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "prev_release_root": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "sig_alg": {
+   "const": "ML-DSA-87",
+   "description": "v1 seals use ML-DSA-87 only"
+  },
+  "text_basis": {
+   "enum": [
+    "as-printed",
+    "corrected"
+   ],
+   "description": "Signed; MUST equal book.json text_basis. Not repeated in the edition record."
+  },
+  "embeddings_manifest_hash": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "rights_claim": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "claimant",
+    "basis",
+    "asserted_at"
+   ],
+   "properties": {
+    "claimant": {
+     "type": "string"
+    },
+    "basis": {
+     "type": "string"
+    },
+    "asserted_at": {
+     "$ref": "#/$defs/iso_time"
+    }
+   }
+  }
+ }
+}

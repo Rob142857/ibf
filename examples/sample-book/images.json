@@ -1,0 +1,12 @@
+{
+ "collection": "ani-1913-v2",
+ "visibility": "public",
+ "url_template": "/img/{leaf}/w{width}.webp",
+ "leaves": {
+  "0016": {
+   "file": "media/0016.webp",
+   "width": 2168,
+   "height": 3635
+  }
+ }
+}
