@@ -17,6 +17,7 @@ In plain words:
 | `spec/GLOSSARY.md` | One word per thing |
 | `examples/sample-book/` | A small public-domain sample (one printed page) that passes the checker |
 | `tools/` | `make_package.py` (build a package from page images and text), `ibf_validate.py` (Python reference validator), `test_negative.py` (breakages that must fail), `ibf-check/` (independent Node checker with its own tests) |
+| `LICENSE`, `LICENSE-SPEC` | Apache-2.0 for code; CC BY 4.0 for the specification and text |
 | `AGENTS.md` | Step by step for an AI agent: source text to a published, verified IBF book |
 | `.claude/skills/ibf-publish/` | The same steps as a Claude skill |
 | `docs/SEALING.md` | Sealing and signing a release (slot: the reference sealer is added here) |
@@ -31,5 +32,13 @@ python tools/test_negative.py
 ```
 You should see `PASS K1` to `PASS K11`, then `ALL NEGATIVE TESTS CAUGHT`.
 
+## Licences (free reuse)
+| Folder or file | Licence |
+|---|---|
+| `spec/` (requirements, schemas, glossary), `docs/`, `README.md`, `AGENTS.md`, `.claude/skills/` | CC BY 4.0, file `LICENSE-SPEC` |
+| `tools/` (make_package.py, ibf_validate.py, test_negative.py, make_schemas.py, ibf-check/) | Apache-2.0, file `LICENSE` |
+| `examples/sample-book/` | The text is a public-domain page; the sample layer, entity and seal records are CC0 (they say so) |
+Copyright 2026 Rob Evans (RME Solutions Technology). Reuse freely with attribution as the licences require.
+
 ## Status
-Draft. The spec is tested against one real public-domain page and a reference validator. It is not yet compared with the MCP authorization specification, DTS, IIIF or the W3C Web Annotation model. Licence: see `LICENSING-PROPOSAL.md` (not yet decided). This repo is private until its owner publishes it.
+Draft. The spec is tested against one real public-domain page and a reference validator. It is not yet compared with the MCP authorization specification, DTS, IIIF or the W3C Web Annotation model. This repo is private until its owner publishes it.
