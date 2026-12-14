@@ -21,7 +21,7 @@ A package is a folder (or a zip of that folder) whose root name is the collectio
   recipes.log                     JSON Lines      recipe-log.schema
   seal/manifest.json              sealed manifest seal-manifest.schema
   seal/release.json               release payload seal-release.schema
-  seal/editions/<tag>.json        edition record  ibf-edition.schema
+  seal/editions/<edition_id>.json edition record  ibf-edition.schema
 ```
 P1 A package MUST contain `book.json` and at least one `pieces/<leaf>.jsonl`. [K1]
 P2 `book.json` MUST validate against `book.schema.json` and MUST carry `format: "ibf/0.2"`. [K2]
@@ -97,7 +97,7 @@ X1 The seal covers PIECES only: leaf and line records reduced to these fields (l
 X2 The piece hash is `SHA3-384("IBF_PIECE_v1" || JCS(piece))`, lowercase hex, 96 characters; domain tags `IBF_PIECE_v1`, `IBF_GATED_PIECE_v1`, `IBF_MANIFEST_v1`, `IBF_RELEASE_v1`, `IBF_EDITION_v1`. JCS is RFC 8785 over a narrow subset: objects, arrays, strings, integers within +/-2^53, booleans; no floats, no null (absent is `""`); ASCII keys. [K9]
 X3 `seal/manifest.json` MUST list every public piece sorted by id (byte order, unique) and every gated piece as a salted commitment (or decoy) sorted by value; `count` MUST equal the total. [K9]
 X4 The release root is the Merkle root (Merkle v2) over the public hashes in manifest order then the gated entries; the release payload carries `release_root`, `manifest_hash`, `count` (at most 2^53-1), `sig_alg` (ML-DSA-87 only for v1 seals), `text_basis` (signed; MUST equal `book.json` `text_basis`; checked by K9; not repeated in the edition record), `rights_claim` (`asserted_at` RFC 3339 UTC, ending in Z). Leaves MUST be unique and `count` is inside the signed payload. [K9; root: the sealing tool's checker]
-X5 `seal/editions/<tag>.json` is the edition record; `edition_hash = SHA3-384("IBF_EDITION_v1" || JCS(record))`; an `isbn` MUST appear only with a `sealed_release`, the check digit MUST be recomputed, and an ISBN MUST NOT be presented for the live site. [K10]
+X5 `seal/editions/<edition_id>.json` (named by the edition id, e.g. `ani-1913-v2.r1.json`) is the edition record, and a sealed edition has its signature `<edition_id>.json.sig` beside it (ML-DSA-87, made by the sealing tool; K10 checks that it exists, the sealing tool verifies it); `edition_hash = SHA3-384("IBF_EDITION_v1" || JCS(record))`; an `isbn` MUST appear only with a `sealed_release`, the check digit MUST be recomputed, and an ISBN MUST NOT be presented for the live site. [K10]
 X6 The **manifest root** (the seal manifest and its `release_root`) is the single value that names the sealed content. A site, API or MCP tool MUST report which release root it serves. [K9, S12]
 X7 A seal proves the content is unchanged since sealing and who sealed it; it does NOT prove the text is right and does NOT prove copyright. Claims in any surface MUST say no more. [review]
 

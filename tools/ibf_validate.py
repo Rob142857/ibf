@@ -145,6 +145,9 @@ def check(pkg):
                 d = ed['isbn']; ck = (10 - sum(int(x) * (1 if i % 2 == 0 else 3) for i, x in enumerate(d[:12])) % 10) % 10
                 add('K10', ck == int(d[12]), 'ISBN check digit wrong', os.path.basename(ep))
                 add('K10', bool(ed.get('sealed_release')), 'ISBN on an edition with no sealed_release', os.path.basename(ep))
+            stem = os.path.basename(ep)[:-5]
+            add('K10', stem == ed.get('edition_id'), 'edition file name must be <edition_id>.json (got %s)' % os.path.basename(ep), os.path.basename(ep))
+            if ed.get('sealed_release'): add('K10', os.path.isfile(ep + '.sig') and os.path.getsize(ep + '.sig') > 0, 'sealed edition has no %s.sig beside it (signature itself is verified by the sealing tool)' % os.path.basename(ep), os.path.basename(ep))
             add('K10', bool(re.fullmatch(re.escape(coll) + r'\.r[1-9][0-9]{0,3}', ed.get('edition_id', ''))), 'edition_id missing, or not <collection>.r<N>', os.path.basename(ep))
     # K11: in a public export nothing may carry a non-public visibility (layers, chunks, images, lexicon)
     if book.get('visibility') == 'public':
