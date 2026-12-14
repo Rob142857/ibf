@@ -32,4 +32,4 @@ K1 layout. K2 every file fits its schema. K3 text is NFC and each line is its wo
 K9 does not check the Merkle root or signatures. The sealing tool does that (K12). See `docs/SEALING.md`.
 
 ## Licence
-Apache-2.0 (proposed, see `LICENSING-PROPOSAL.md`). Written to the rules in `spec/IBF-v0.2.md`. It has no code from any live site.
+Apache-2.0 (see `LICENSE`). Written to the rules in `spec/IBF-v0.2.md`. It has no code from any live site.

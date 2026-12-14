@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// IBF package checker, v0.2 rules K1..K11. Apache-2.0 (proposed).
+// IBF package checker, v0.2 rules K1..K11. Apache-2.0.
 // Reads a book package folder and the JSON Schemas of the format. Offline, no dependencies.
 //   node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--json]
 //   exit 0 = every rule PASS, 1 = any FAIL, 2 = the package cannot be read
