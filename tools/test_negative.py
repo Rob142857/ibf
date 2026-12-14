@@ -27,7 +27,7 @@ CASES = [
  ('K8 chunk more public than its layer', 'K8', edit_lines('search/chunks.jsonl', lambda rs: rs[0].update({'layer': 'modern-names', 'visibility': 'public'}) or None)),
  ('K9 piece hash tampered', 'K9', edit_json('seal/manifest.json', lambda o: o['public'][1].__setitem__('h', '0' * 96))),
  ('K9 text changed after sealing', 'K9', edit_lines('pieces/0016.jsonl', lambda rs: rs[1].update({'text': 'changed', 'words': []}))),
- ('K10 ISBN without a sealed release', 'K10', edit_json('seal/editions/ani-1913-v2.r1.json', lambda o: o.__setitem__('isbn', '9781064390603'))),
+ ('K10 ISBN without a sealed release', 'K10', edit_json('seal/editions/ani-1913-v2.r1.json', lambda o: o.update({'isbn': '9781064390603', 'sealed_release': ''}))),
  ('K10 ISBN bad check digit', 'K10', edit_json('seal/editions/ani-1913-v2.r1.json', lambda o: o.update({'isbn': '9781064390604', 'sealed_release': 'a' * 96}))),
  ('K10 edition_id of another collection', 'K10', edit_json('seal/editions/ani-1913-v2.r1.json', lambda o: o.__setitem__('edition_id', 'other-book.r1'))),
  ('K9 sig_alg not ML-DSA-87', 'K9', edit_json('seal/release.json', lambda o: o.__setitem__('sig_alg', 'ML-DSA-65'))),
@@ -40,7 +40,9 @@ CASES = [
  ('K8 lexicon chunk more public than its entity', 'K8', lambda p: (edit_lines('lexicon/entities.jsonl', lambda rs: rs[0].__setitem__('visibility', 'plan'))(p), edit_json('book.json', lambda o: o.__setitem__('visibility', 'plan'))(p))),
  ('K8 lexicon chunk without entity', 'K8', edit_lines('search/chunks.jsonl', lambda rs: rs[1].pop('entity'))),
  ('K10 edition file not named by edition_id', 'K10', lambda p: os.rename(os.path.join(p, 'seal/editions/ani-1913-v2.r1.json'), os.path.join(p, 'seal/editions/1.0.json'))),
- ('K10 sealed edition without a .sig', 'K10', edit_json('seal/editions/ani-1913-v2.r1.json', lambda o: o.update({'sealed_release': 'a' * 96, 'release_digest': 'b' * 96}))),
+ ('K10 sealed edition without a .sig', 'K10', lambda p: os.remove(os.path.join(p, 'seal/editions/ani-1913-v2.r1.sig'))),
+ ('K9 sealed release without release.sig', 'K9', lambda p: os.remove(os.path.join(p, 'seal/release.sig'))),
+ ('K9 sealed release without publisher-key.json', 'K9', lambda p: os.remove(os.path.join(p, 'seal/publisher-key.json'))),
  ('K11 private image in public export', 'K11', edit_json('images.json', lambda o: o['leaves']['0016'].__setitem__('visibility', 'private'))),
 ]
 # the layers case for K8 needs a private layer so the chunk gate bites

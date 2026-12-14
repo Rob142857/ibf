@@ -1,10 +1,10 @@
 {
- "format": "ibf-edition/1",
- "collection": "ani-1913-v2",
- "edition": "Digital edition 1.0",
- "edition_id": "ani-1913-v2.r1",
- "form": "bundle",
- "sealed_release": "",
- "release_digest": "",
- "isbn": ""
+  "collection": "ani-1913-v2",
+  "edition": "Digital edition 1.0",
+  "edition_id": "ani-1913-v2.r1",
+  "form": "bundle",
+  "format": "ibf-edition/1",
+  "isbn": "",
+  "release_digest": "a48c6073d70775783ffeee6dd5acd9055f1200ea9f33b7bb936538dff057124c63bd52587cf9a95d73fb0af37e171229",
+  "sealed_release": "f8f112827a2d13e4f61979dc95f65303c34404baa8b4c4c54599a2e3814518f72de04a4da690053b6cb9d2b86d2735fe"
 }

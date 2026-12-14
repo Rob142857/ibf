@@ -234,6 +234,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       add("K9", sha3(Buffer.concat([Buffer.from("IBF_PIECE_v1"), jcs(piece)])) === p.h, "piece hash mismatch", p.id);
     }
     const rp = join(sd, "release.json");
+    if (existsSync(rp)) for (const need of ["release.sig", "publisher-key.json"]) { const q = join(sd, need); add("K9", existsSync(q) && statSync(q).size > 0, "sealed release has no " + need + " (signatures are verified by the sealing tool)", need); }
     if (existsSync(rp)) {
       const rel = readJson(rp);
       e = val("seal-release", rel);
@@ -255,8 +256,8 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       add("K10", !ed.edition_id || ed.edition_id.startsWith(coll + "."), "edition_id not in this collection", f);
       add("K10", f.slice(0, -5) === ed.edition_id, "edition file name must be <edition_id>.json (got " + f + ")", f);
       if (ed.sealed_release) {
-        const sig = join(edir, f + ".sig");
-        add("K10", existsSync(sig) && statSync(sig).size > 0, "sealed edition has no " + f + ".sig beside it (the signature itself is verified by the sealing tool)", f);
+        const sig = join(edir, f.slice(0, -5) + ".sig");
+        add("K10", existsSync(sig) && statSync(sig).size > 0, "sealed edition has no " + f.slice(0, -5) + ".sig beside it (the signature itself is verified by the sealing tool)", f);
       }
     }
   }

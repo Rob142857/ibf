@@ -35,7 +35,15 @@ Write `layers/<name>.jsonl` (schema `spec/schemas/layer-record.schema.json`) and
 `make_package.py` writes `search/chunks.jsonl` (one chunk per line). Add chunks for notes, entities (`layer: "lexicon"` with an `entity` field) and layer records. If you build vectors, write `search/embeddings-manifest.json` (model, dimension, exact chunk rule, `chunks_hash`). Never ship vectors or text of non-public units in a public package.
 
 ## 7. Seal and sign (optional)
-See `docs/SEALING.md`. The seal covers the leaf and line records only. A package without `seal/` is valid.
+The reference sealer is in `sealer/` (Rust; chapter: `docs/SEALING.md`). The seal covers the leaf and line records only. A package without `seal/` is valid.
+```
+cd sealer && cargo build --release && cd ..
+sealer/target/release/ibf-seal keygen --out publisher.seed            # keep the seed offline; never type it, never commit it
+sealer/target/release/ibf-seal seal my-book/ --seed publisher.seed --collection my-book-1900 --release r1 --edition 1 --publisher did:example:me --rights-basis "my reading of who holds the rights"
+python tools/ibf_validate.py my-book/                                   # K9 and K10 now check the seal files
+sealer/target/release/ibf-seal verify my-book/ --key-history my-book/seal/publisher-key.json   # exit 0 PASS; exit 3 NOT PROVEN without a trusted key history
+```
+Other commands: `ibf-seal proof`, `verify-proof`, `rotate`, `revoke`, `fingerprint` (see `ibf-seal --help`). The sealer writes only under `seal/`: `manifest.json`, `release.json`, `release.sig`, `publisher-key.json`, `editions/<collection>.r<N>.json` and `.sig`.
 
 ## 8. Publish
 See `docs/PUBLISHING.md`: a package is plain files, so any static host works; a Worker or server can add the MCP tools.

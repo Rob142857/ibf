@@ -1,0 +1,2 @@
+{"anchors": ["ani-1913-v2/0016/r01"], "id": "ani-1913-v2/c/0016-r01", "layer": "base", "licence": "Public domain", "text": "342 The Papyrus of Ani", "unit": "text", "visibility": "public"}
+{"anchors": ["ani-1913-v2/0016"], "entity": "ent:seshat", "id": "ani-1913-v2/e/ent-seshat", "layer": "lexicon", "licence": "CC0 (sample)", "text": "Seshat | Sesheta | Sefkhet-abui", "unit": "entity", "visibility": "public"}

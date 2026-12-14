@@ -1,18 +1,18 @@
 {
- "format": "ibf-release/1",
- "publisher": "did:example:EXAMPLE",
- "collection": "ani-1913-v2",
- "release": "stage0/ani-1913-v2/2026-11-25c",
- "count": 5,
- "release_root": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
- "manifest_hash": "e450fc080a6129fa3963b8be8bcc5d5cdd6da2e684e692fcb8d82bf244cc130bd734ee60b45b401861522f6af8754ba3",
- "prev_release_root": "",
- "sig_alg": "ML-DSA-87",
- "text_basis": "as-printed",
- "embeddings_manifest_hash": "",
- "rights_claim": {
-  "claimant": "did:example:EXAMPLE",
-  "basis": "EXAMPLE ONLY: release_root is a placeholder until a sealing tool seals this",
-  "asserted_at": "2026-12-15T00:00:00Z"
- }
+  "collection": "ani-1913-v2",
+  "count": 5,
+  "embeddings_manifest_hash": "",
+  "format": "ibf-release/1",
+  "manifest_hash": "e450fc080a6129fa3963b8be8bcc5d5cdd6da2e684e692fcb8d82bf244cc130bd734ee60b45b401861522f6af8754ba3",
+  "prev_release_root": "",
+  "publisher": "did:example:IBF-THROWAWAY-TEST",
+  "release": "stage0/ani-1913-v2/2026-11-25c",
+  "release_root": "f8f112827a2d13e4f61979dc95f65303c34404baa8b4c4c54599a2e3814518f72de04a4da690053b6cb9d2b86d2735fe",
+  "rights_claim": {
+    "asserted_at": "2026-12-15T00:00:00Z",
+    "basis": "public-domain: published 1913",
+    "claimant": "did:example:IBF-THROWAWAY-TEST"
+  },
+  "sig_alg": "ML-DSA-87",
+  "text_basis": "as-printed"
 }

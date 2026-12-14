@@ -20,7 +20,8 @@ In plain words:
 | `LICENSE`, `LICENSE-SPEC` | Apache-2.0 for code; CC BY 4.0 for the specification and text |
 | `AGENTS.md` | Step by step for an AI agent: source text to a published, verified IBF book |
 | `.claude/skills/ibf-publish/` | The same steps as a Claude skill |
-| `docs/SEALING.md` | Sealing and signing a release (slot: the reference sealer is added here) |
+| `docs/SEALING.md` | Sealing and signing a release: the format, the commands, what a seal proves |
+| `sealer/` | Reference sealer and verifier (Rust, `ibf-seal`), with tests and test vectors |
 | `docs/PUBLISHING.md` | Publishing a package (static host or edge Worker) |
 | `docs/READER.md` | A method for an IBF reading app where any book you have access to can be added |
 
@@ -36,8 +37,8 @@ You should see `PASS K1` to `PASS K11`, then `ALL NEGATIVE TESTS CAUGHT`.
 | Folder or file | Licence |
 |---|---|
 | `spec/` (requirements, schemas, glossary), `docs/`, `README.md`, `AGENTS.md`, `.claude/skills/` | CC BY 4.0, file `LICENSE-SPEC` |
-| `tools/` (make_package.py, ibf_validate.py, test_negative.py, make_schemas.py, ibf-check/) | Apache-2.0, file `LICENSE` |
-| `examples/sample-book/` | The text is a public-domain page; the sample layer, entity and seal records are CC0 (they say so) |
+| `tools/` (make_package.py, ibf_validate.py, test_negative.py, make_schemas.py, ibf-check/) and `sealer/` | Apache-2.0, file `LICENSE` |
+| `examples/sample-book/` | The text is a public-domain page; the sample layer, entity and seal records are CC0 (they say so). The seal in the sample was made with a throwaway key (no private key is kept) |
 Copyright 2026 Rob Evans (RME Solutions Technology). Reuse freely with attribution as the licences require.
 
 ## Status

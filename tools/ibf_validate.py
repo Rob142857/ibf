@@ -138,6 +138,9 @@ def check(pkg):
             rel = load(rp); er = val('seal-release', rel); add('K9', not er, '; '.join(er[:2]), 'seal/release.json')
             add('K9', rel.get('text_basis') == book.get('text_basis'), 'release payload text_basis differs from book.json text_basis', 'seal/release.json')
             add('K9', rel.get('manifest_hash') == sha3(b'IBF_MANIFEST_v1' + jcs(man)) and rel.get('count') == man.get('count'), 'release payload does not match the manifest')
+        if os.path.isfile(rp):
+            for need in ('release.sig', 'publisher-key.json'):
+                add('K9', os.path.isfile(os.path.join(sd, need)) and os.path.getsize(os.path.join(sd, need)) > 0, 'sealed release has no %s (signatures are verified by the sealing tool)' % need, need)
         add('K9', True, 'seal manifest checked (release_root needs Merkle v2: done by the sealing tool, not here)')
         for ep in glob.glob(os.path.join(sd, 'editions', '*.json')):
             ed = load(ep); er = val('ibf-edition', ed); add('K10', not er, '; '.join(er[:2]), os.path.basename(ep))
@@ -147,7 +150,7 @@ def check(pkg):
                 add('K10', bool(ed.get('sealed_release')), 'ISBN on an edition with no sealed_release', os.path.basename(ep))
             stem = os.path.basename(ep)[:-5]
             add('K10', stem == ed.get('edition_id'), 'edition file name must be <edition_id>.json (got %s)' % os.path.basename(ep), os.path.basename(ep))
-            if ed.get('sealed_release'): add('K10', os.path.isfile(ep + '.sig') and os.path.getsize(ep + '.sig') > 0, 'sealed edition has no %s.sig beside it (signature itself is verified by the sealing tool)' % os.path.basename(ep), os.path.basename(ep))
+            if ed.get('sealed_release'): add('K10', os.path.isfile(ep[:-5] + '.sig') and os.path.getsize(ep[:-5] + '.sig') > 0, 'sealed edition has no %s.sig beside it (the signature itself is verified by the sealing tool)' % stem, os.path.basename(ep))
             add('K10', bool(re.fullmatch(re.escape(coll) + r'\.r[1-9][0-9]{0,3}', ed.get('edition_id', ''))), 'edition_id missing, or not <collection>.r<N>', os.path.basename(ep))
     # K11: in a public export nothing may carry a non-public visibility (layers, chunks, images, lexicon)
     if book.get('visibility') == 'public':
