@@ -1,0 +1,35 @@
+# ibf-check: the IBF package checker
+
+Checks a book package folder against IBF v0.2 rules K1 to K11. Offline. No dependencies. One file.
+
+**You need:** Node.js 20 or newer. Nothing else. No account, no network, no keys.
+
+## Run it
+From the root of this repo:
+
+```
+node tools/ibf-check/ibf-check.mjs examples/sample-book
+```
+
+One line per rule: `PASS K1`, or `FAIL K6: <what is wrong>`. Exit code 0 = all pass, 1 = something failed, 2 = the folder cannot be read.
+
+Options:
+
+```
+node tools/ibf-check/ibf-check.mjs <package-folder> --json            # one JSON object per rule
+node tools/ibf-check/ibf-check.mjs <package-folder> --schemas <dir>   # use other schemas (default: spec/schemas here)
+```
+
+## Run its tests
+```
+node --test tools/ibf-check/test/ibf-check.test.mjs tools/ibf-check/test/ibf-check-negative.test.mjs
+```
+Expect 41 pass, 0 fail. The sample book must pass first. Then 26 broken copies must each be caught. Each copy breaks one thing.
+
+## What the rules check
+K1 layout. K2 every file fits its schema. K3 text is NFC and each line is its words joined by one space. K4 ids: grammar, unique, parents exist, digit width. K5 counts match. K6 layers: valid, anchors exist, a correction's `before` text really is in the line (as-printed books). K7 images. K8 search chunks (a chunk may not be more visible than its source). K9 seal manifest piece hashes (SHA3-384 over JCS). K10 edition record and ISBN check digit. K11 a public export holds nothing non-public.
+
+K9 does not check the Merkle root or signatures. The sealing tool does that (K12). See `docs/SEALING.md`.
+
+## Licence
+Apache-2.0 (proposed, see `LICENSING-PROPOSAL.md`). Written to the rules in `spec/IBF-v0.2.md`. It has no code from any live site.

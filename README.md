@@ -16,12 +16,12 @@ In plain words:
 | `spec/schemas/` | JSON Schemas (2020-12) for every file in a package |
 | `spec/GLOSSARY.md` | One word per thing |
 | `examples/sample-book/` | A small public-domain sample (one printed page) that passes the checker |
-| `tools/` | `make_package.py` (build a package from page images and text), `ibf_validate.py` (reference validator), `test_negative.py` (breakages that must fail) |
+| `tools/` | `make_package.py` (build a package from page images and text), `ibf_validate.py` (Python reference validator), `test_negative.py` (breakages that must fail), `ibf-check/` (independent Node checker with its own tests) |
 | `AGENTS.md` | Step by step for an AI agent: source text to a published, verified IBF book |
 | `.claude/skills/ibf-publish/` | The same steps as a Claude skill |
 | `docs/SEALING.md` | Sealing and signing a release (slot: the reference sealer is added here) |
 | `docs/PUBLISHING.md` | Publishing a package (static host or edge Worker) |
-| `docs/READER.md` | A method for an IBF reading app where any book you have access to can be added (slot) |
+| `docs/READER.md` | A method for an IBF reading app where any book you have access to can be added |
 
 ## Try it (2 minutes)
 ```

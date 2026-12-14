@@ -29,6 +29,7 @@ python tools/make_package.py --source source/ --out my-book/ --collection my-boo
 ```
 python tools/ibf_validate.py my-book/
 ```
+A second, independent checker in Node (20 or newer, no dependencies) gives the same results: `node tools/ibf-check/ibf-check.mjs my-book/`; its tests: `node --test tools/ibf-check/test/`. Use both when you can; any difference between them is a bug to report.
 Each line is `PASS Kn` or `FAIL Kn: what [id]`. Exit code 0 means all PASS, 1 any FAIL, 2 the package cannot be read. Add `--json` for one JSON object per rule.
 
 ## 5. Add layers (optional, never changes the base)
