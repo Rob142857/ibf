@@ -1,7 +1,7 @@
 // The format's 19 negative cases (ported from tools/test_negative.py of the format's own reference validator): each breaks a copy of the sample one way and the named rule must FAIL.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { renameSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +34,8 @@ const CASES = [
   ["K9 text changed after sealing", "K9", L("pieces/0016.jsonl", (r) => { r[1].text = "changed"; r[1].words = []; })],
   ["K10 ISBN without a sealed release", "K10", J("seal/editions/ani-1913-v2.r1.json", (o) => set(o, "isbn", "9781064390603"))],
   ["K10 ISBN bad check digit", "K10", J("seal/editions/ani-1913-v2.r1.json", (o) => { o.isbn = "9781064390604"; o.sealed_release = "a".repeat(96); })],
+  ["K10 edition file not named by edition_id", "K10", (d) => renameSync(join(d, "seal/editions/ani-1913-v2.r1.json"), join(d, "seal/editions/1.0.json"))],
+  ["K10 sealed edition without a .sig", "K10", J("seal/editions/ani-1913-v2.r1.json", (o) => { o.sealed_release = "a".repeat(96); o.release_digest = "b".repeat(96); })],
   ["K10 edition_id of another collection", "K10", J("seal/editions/ani-1913-v2.r1.json", (o) => set(o, "edition_id", "other-book@1.0"))],
   ["K9 sig_alg not ML-DSA-87", "K9", J("seal/release.json", (o) => set(o, "sig_alg", "ML-DSA-65"))],
   ["K9 asserted_at without Z", "K9", J("seal/release.json", (o) => set(o.rights_claim, "asserted_at", "2026-12-15T00:00:00+10:00"))],

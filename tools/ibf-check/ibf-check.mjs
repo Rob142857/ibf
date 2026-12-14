@@ -253,6 +253,11 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
         add("K10", !!ed.sealed_release, "ISBN on an edition with no sealed_release", f);
       }
       add("K10", !ed.edition_id || ed.edition_id.startsWith(coll + "."), "edition_id not in this collection", f);
+      add("K10", f.slice(0, -5) === ed.edition_id, "edition file name must be <edition_id>.json (got " + f + ")", f);
+      if (ed.sealed_release) {
+        const sig = join(edir, f + ".sig");
+        add("K10", existsSync(sig) && statSync(sig).size > 0, "sealed edition has no " + f + ".sig beside it (the signature itself is verified by the sealing tool)", f);
+      }
     }
   }
 
