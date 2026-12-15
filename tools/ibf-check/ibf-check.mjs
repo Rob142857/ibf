@@ -313,7 +313,10 @@ export function findOnPath(name, env = process.env) {
   return null;
 }
 export function k12(pkg, { keyHistory, env = process.env } = {}) {
-  if (!existsSync(join(pkg, "seal", "release.json"))) return null; // no seal: nothing to prove
+  if (!existsSync(join(pkg, "seal"))) return null; // no seal folder at all: nothing to prove
+  // a seal folder that lost its release payload or signature is a STRIPPED seal, never an unsealed book
+  const missing = ["release.json", "release.sig"].filter((f) => !existsSync(join(pkg, "seal", f)));
+  if (missing.length) return { status: "NOT PROVEN", message: "K12 NOT PROVEN: seal incomplete: " + missing.join("/") + " missing" };
   if (!keyHistory) return { status: "SKIPPED", message: "K12 SKIPPED: signature not checked (no --key-history given)" };
   const rel = relative(resolve(pkg), resolve(keyHistory));
   if (!rel.startsWith("..") && !isAbsolute(rel)) return { status: "NOT PROVEN", message: "K12 NOT PROVEN: the key history is inside the package; the trust root must come from outside it" };

@@ -11,6 +11,7 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), "k12-"));
   const pkg = join(root, "pkg"); mkdirSync(join(pkg, "seal"), { recursive: true });
   writeFileSync(join(pkg, "seal", "release.json"), "{}");
+  writeFileSync(join(pkg, "seal", "release.sig"), "x");
   writeFileSync(join(pkg, "seal", "publisher-key.json"), "{}");
   const keys = join(root, "keys.json"); writeFileSync(keys, "{}");
   const bin = join(root, "bin"); mkdirSync(bin);
@@ -47,4 +48,11 @@ test("sealer exit codes: 0 = PASS, 3 = NOT PROVEN, other = ERROR", () => {
 test("a missing key-history file is an ERROR", () => {
   const f = fixture();
   try { f.fake(0); assert.equal(k12(f.pkg, { keyHistory: join(f.root, "nope.json"), env: f.env }).status, "ERROR"); } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+test("a seal folder with release.json or release.sig removed is NOT PROVEN, not silence", () => {
+  for (const gone of ["release.json", "release.sig"]) {
+    const f = fixture();
+    try { f.fake(0); writeFileSync(join(f.pkg, "seal", "manifest.json"), "{}"); rmSync(join(f.pkg, "seal", gone));
+      const r = k12(f.pkg, { keyHistory: f.keys, env: f.env }); assert.equal(r.status, "NOT PROVEN", gone); assert.match(r.message, /seal incomplete/); } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }
 });
