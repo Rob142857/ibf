@@ -18,6 +18,7 @@ Options:
 ```
 node tools/ibf-check/ibf-check.mjs <package-folder> --json            # one JSON object per rule
 node tools/ibf-check/ibf-check.mjs <package-folder> --schemas <dir>   # use other schemas (default: spec/schemas here)
+node tools/ibf-check/ibf-check.mjs <package-folder> --key-history <file>   # K12: verify the seal through `ibf-seal` with a key file YOU pinned, kept OUTSIDE the package. PASS only if ibf-seal exits 0; no binary or no key = SKIPPED; key inside the package = NOT PROVEN (spec X8)
 ```
 
 ## Run its tests

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// IBF package checker, v0.2 rules K1..K11. Apache-2.0.
+// IBF package checker, v0.2 rules K1..K11, plus K12 (signature) only through the sealer, never re-done here. Apache-2.0.
 // Reads a book package folder and the JSON Schemas of the format. Offline, no dependencies.
-//   node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--json]
+//   node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--key-history <file>] [--json]
 //   exit 0 = every rule PASS, 1 = any FAIL, 2 = the package cannot be read
 // Schemas: --schemas <dir>, else env IBF_SCHEMAS, else spec/schemas in this repo.
 // Rules (REQUIREMENTS section 11): K1 layout; K2 schemas; K3 NFC text + line = words joined by one space; K4 id grammar/unique/parents/width;
 // K5 counts; K6 layers (valid, anchors exist, no non-public layer in a public export); K7 images; K8 search chunks; K9 seal manifest piece hashes;
 // K10 edition record + ISBN; K11 a public export holds nothing non-public. (K12, the anchor path and signature, is the sealing tool's.)
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
-import { join, basename } from "node:path";
+import { join, basename, resolve, relative, delimiter, isAbsolute } from "node:path";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -302,15 +303,42 @@ export function report(results) {
   return summary(results).flatMap((s) => (s.status === "PASS" ? [`PASS ${s.rule}${s.what ? ": " + s.what : ""}`] : s.fails.map((f) => `FAIL ${s.rule}: ${f.message}${f.piece ? " [" + f.piece + "]" : ""}`))).join("\n");
 }
 
+// K12: the signature. The checker never does the crypto: it may call the sealer (`ibf-seal verify <pkg> --key-history <file>`) when the
+// binary is on PATH and the reader passed a key-history file from OUTSIDE the package (the trust root is pinned by the reader, spec X8).
+// Exit codes of the sealer: 0 = verified, 3 = not proven, anything else = error. No binary or no key = SKIPPED (never PASS).
+export function findOnPath(name, env = process.env) {
+  const exts = process.platform === "win32" ? (env.PATHEXT || ".EXE;.CMD;.BAT").split(";").concat("") : [""];
+  for (const d of (env.PATH || env.Path || "").split(delimiter).filter(Boolean))
+    for (const e of exts) { const f = join(d, name + e); if (existsSync(f) && statSync(f).isFile()) return f; }
+  return null;
+}
+export function k12(pkg, { keyHistory, env = process.env } = {}) {
+  if (!existsSync(join(pkg, "seal", "release.json"))) return null; // no seal: nothing to prove
+  if (!keyHistory) return { status: "SKIPPED", message: "K12 SKIPPED: signature not checked (no --key-history given)" };
+  const rel = relative(resolve(pkg), resolve(keyHistory));
+  if (!rel.startsWith("..") && !isAbsolute(rel)) return { status: "NOT PROVEN", message: "K12 NOT PROVEN: the key history is inside the package; the trust root must come from outside it" };
+  if (!existsSync(keyHistory)) return { status: "ERROR", message: "K12 ERROR: key-history file not found: " + keyHistory };
+  const bin = findOnPath("ibf-seal", env);
+  if (!bin) return { status: "SKIPPED", message: "K12 SKIPPED: signature not checked (ibf-seal not found on PATH)" };
+  const r = spawnSync(bin, ["verify", pkg, "--key-history", keyHistory], { encoding: "utf8", env, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin) });
+  if (r.error) return { status: "ERROR", message: "K12 ERROR: " + r.error.message };
+  if (r.status === 0) return { status: "PASS", message: "K12 PASS (seal verified)" };
+  if (r.status === 3) return { status: "NOT PROVEN", message: "K12 NOT PROVEN" };
+  return { status: "ERROR", message: "K12 ERROR: ibf-seal exited " + r.status };
+}
+
 if (process.argv[1] && process.argv[1].endsWith("ibf-check.mjs")) {
   const a = process.argv.slice(2);
   const si = a.indexOf("--schemas");
   const schemas = si >= 0 ? a[si + 1] : undefined;
-  const dir = a.find((x, i) => !x.startsWith("--") && (si < 0 || i !== si + 1));
-  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) { console.error("usage: node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--json]"); process.exit(2); }
+  const ki = a.indexOf("--key-history");
+  const keyHistory = ki >= 0 ? a[ki + 1] : undefined;
+  const dir = a.find((x, i) => !x.startsWith("--") && (si < 0 || i !== si + 1) && (ki < 0 || i !== ki + 1));
+  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) { console.error("usage: node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--key-history <file>] [--json]"); process.exit(2); }
   let results;
   try { results = check(dir, schemas); } catch (e) { console.error(e.message); process.exit(2); }
-  console.log(a.includes("--json") ? JSON.stringify(summary(results), null, 1) : report(results));
-  if (existsSync(join(dir, "seal", "manifest.json"))) console.log("NOTE seal present: files consistent; signature and Merkle root NOT verified by this checker. Run `ibf-seal verify` before calling this book sealed.");
-  process.exit(results.some((r) => !r.ok) ? 1 : 0);
+  const sig = k12(dir, { keyHistory });
+  console.log(a.includes("--json") ? JSON.stringify([...summary(results), ...(sig ? [{ rule: "K12", status: sig.status, message: sig.message }] : [])], null, 1) : report(results) + (sig ? "\n" + sig.message : ""));
+  if (sig && sig.status !== "PASS") console.log("NOTE the book is NOT proven sealed until K12 says PASS: run `ibf-seal verify <package> --key-history <your pinned key file>`.");
+  process.exit(results.some((r) => !r.ok) || (sig && (sig.status === "NOT PROVEN" || sig.status === "ERROR")) ? 1 : 0);
 }
