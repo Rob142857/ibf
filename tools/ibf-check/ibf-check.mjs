@@ -25,7 +25,10 @@ const readJsonl = (p) => readFileSync(p, "utf8").split("\n").filter((l) => l.tri
   try { return JSON.parse(l); } catch { throw new Error(`${p}: line ${i + 1} is not JSON`); }
 });
 // eslint-disable-next-line no-control-regex
-const CTRL = /[\u0000-\u001f]/;
+// B2: C0 and C1 controls, bidi overrides/isolates, zero-width space and marks, word joiner, BOM, tag characters, unassigned code points (ZWNJ/ZWJ stay: Persian needs them)
+const CTRL = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}\p{Cn}]/u;
+const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[0-9]{4,6}(?:\/[rtfchp][0-9]{2,3}(?:\/w[0-9]{2,4})?)?$/;
+const RANKV = { public: 0, plan: 1, private: 2 };
 
 // ---- a small JSON Schema (2020-12) checker for the keywords the format's schemas use
 export function validate(schema, value, root = schema, path = "") {
@@ -68,6 +71,7 @@ export function validate(schema, value, root = schema, path = "") {
       else if (schema.additionalProperties && typeof schema.additionalProperties === "object") errs.push(...validate(schema.additionalProperties, v, root, `${path}/${k}`));
     }
   }
+  if (schema.not && validate(schema.not, value, root, path).length === 0) err("is not allowed here");
   if (schema.if) {
     if (validate(schema.if, value, root, path).length === 0 && schema.then) errs.push(...validate(schema.then, value, root, path));
   }
@@ -105,6 +109,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       const er = val(r.kind === "leaf" ? "leaf" : "line", r);
       add("K2", !er.length, er.slice(0, 2).join("; "), r.id || f);
       const rid = r.id || "";
+      if (!ID_RE.test(rid)) add("K4", false, "id does not match the grammar exactly (no trailing characters)", rid);
       if (ids.has(rid)) add("K4", false, "duplicate id", rid);
       ids.add(rid);
       if (!rid.startsWith(coll + "/")) add("K4", false, `id not in collection ${coll}`, rid);
@@ -112,7 +117,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       else if (r.kind === "line") {
         lines[rid] = r;
         for (const t of [r.text ?? "", ...(r.words || []).map((w) => w.text ?? "")]) {
-          if (t !== t.normalize("NFC") || CTRL.test(t)) { add("K3", false, "text not NFC or has a control character", rid); textOk = false; }
+          if (t !== t.normalize("NFC") || CTRL.test(t)) { add("K3", false, "text not NFC, or has a control, bidi-override, zero-width, tag or unassigned character (B2)", rid); textOk = false; }
         }
         for (const w of r.words || []) {
           words[w.id] = w;
@@ -132,6 +137,11 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
 
   // layers
   const anchors = new Set([...Object.keys(leaves), ...Object.keys(lines), ...Object.keys(words)]);
+  const bvis = book.visibility ?? "private";
+  const pvis = {};
+  for (const [i, r] of [...Object.entries(leaves), ...Object.entries(lines)]) pvis[i] = r.visibility ?? bvis;
+  for (const i of Object.keys(words)) pvis[i] = pvis[i.split("/").slice(0, 3).join("/")] ?? bvis;
+  const anchorFloor = (anc) => Math.max(0, ...(anc || []).map((a) => RANKV[pvis[a] ?? pvis[a.split("/").slice(0, 3).join("/")] ?? bvis]));
   const layerVis = {};
   for (const L of book.layers || []) {
     layerVis[L.name] = L.visibility;
@@ -143,6 +153,8 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       add("K6", !er.length, er.slice(0, 2).join("; "), r.id || "");
       for (const a of r.anchors || []) if (!anchors.has(a)) add("K6", false, "anchor does not exist: " + a, r.id || "");
       if (r.layer !== L.name) add("K6", false, "record layer name differs from file layer", r.id || "");
+      if ((RANKV[r.visibility ?? "private"] ?? 2) < RANKV[L.visibility]) add("K6", false, "record is more public than its layer (Y5)", r.id || "");
+      if ((RANKV[r.visibility ?? "private"] ?? 2) < anchorFloor(r.anchors)) add("K6", false, "record is more public than the least public piece it is anchored on (Y9)", r.id || "");
     }
   }
   // text_basis: a live correction's `before` must occur in the anchored line's text when the book is as-printed, its `after` when corrected
@@ -200,6 +212,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
         if (lv === undefined) { add("K8", false, "lexicon chunk names an entity that is not in lexicon/entities.jsonl", r.id || ""); continue; }
       } else lv = layerVis[r.layer] ?? (r.layer === "base" ? "public" : "private");
       if (rank[r.visibility ?? "private"] < rank[lv]) add("K8", false, "chunk is more public than its layer (rule S17/S19)", r.id || "");
+      if (r.layer !== "lexicon" && rank[r.visibility ?? "private"] < anchorFloor(r.anchors)) add("K8", false, "chunk is more public than the least public piece it is anchored on (Y9, Q4)", r.id || "");
     }
     const mp = P(book.files?.embeddings_manifest || "search/embeddings-manifest.json");
     if (existsSync(mp)) {
@@ -297,5 +310,6 @@ if (process.argv[1] && process.argv[1].endsWith("ibf-check.mjs")) {
   let results;
   try { results = check(dir, schemas); } catch (e) { console.error(e.message); process.exit(2); }
   console.log(a.includes("--json") ? JSON.stringify(summary(results), null, 1) : report(results));
+  if (existsSync(join(dir, "seal", "manifest.json"))) console.log("NOTE seal present: files consistent; signature and Merkle root NOT verified by this checker. Run `ibf-seal verify` before calling this book sealed.");
   process.exit(results.some((r) => !r.ok) ? 1 : 0);
 }

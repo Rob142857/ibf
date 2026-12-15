@@ -56,7 +56,7 @@
   },
   "isbn": {
    "type": "string",
-   "pattern": "^([0-9]{13})?$"
+   "pattern": "^(97[89][0-9]{10})?$"
   },
   "publisher": {
    "type": "string"

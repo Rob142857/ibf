@@ -50,6 +50,25 @@ const CASES = [
     J("book.json", (o) => set(o, "visibility", "plan"))(d);
   }],
   ["K8 lexicon chunk without entity", "K8", L("search/chunks.jsonl", (r) => { delete r[1].entity; })],
+  ["K3 bidi override in text", "K3", L("pieces/0016.jsonl", (r) => set(r[1], "text", "a\u202eb"))],
+  ["K3 zero-width space in text", "K3", L("pieces/0016.jsonl", (r) => set(r[1], "text", "a\u200bb"))],
+  ["K3 tag character in text", "K3", L("pieces/0016.jsonl", (r) => set(r[1], "text", "a\u{e0041}b"))],
+  ["K3 C1 control in text", "K3", L("pieces/0016.jsonl", (r) => set(r[1], "text", "a\u0085b"))],
+  ["K4 id with trailing newline", "K4", L("pieces/0016.jsonl", (r) => set(r[1], "id", r[1].id + "\n"))],
+  ["K2 path escapes the package", "K2", J("book.json", (o) => set(o.layers[0], "file", "../x.jsonl"))],
+  ["K2 absolute path", "K2", J("book.json", (o) => set(o.layers[0], "file", "/etc/x.jsonl"))],
+  ["K2 reserved layer name lexicon", "K2", J("book.json", (o) => set(o.layers[0], "name", "lexicon"))],
+  ["K2 entity without visibility", "K2", L("lexicon/entities.jsonl", (r) => { delete r[0].visibility; })],
+  ["K9 asserted_at not a real date", "K9", J("seal/release.json", (o) => set(o.rights_claim, "asserted_at", "xZ"))],
+  ["K10 ISBN with a wrong prefix", "K10", J("seal/editions/ani-1913-v2.r1.json", (o) => { o.isbn = "1234567890123"; o.sealed_release = "a".repeat(96); })],
+  ["K8 public chunk over a gated piece", "K8", (d) => {
+    J("book.json", (o) => set(o, "visibility", "plan"))(d);
+    L("pieces/0016.jsonl", (r) => set(r[1], "visibility", "private"))(d);
+  }],
+  ["K6 public record over a gated piece", "K6", (d) => {
+    J("book.json", (o) => set(o, "visibility", "plan"))(d);
+    L("pieces/0016.jsonl", (r) => set(r[1], "visibility", "private"))(d);
+  }],
   ["K11 private image in public export", "K11", J("images.json", (o) => set(o.leaves["0016"], "visibility", "private"))],
 ];
 test("negative cases: the sample passes first", { skip }, () => {

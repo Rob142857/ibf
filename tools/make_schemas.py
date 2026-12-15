@@ -19,7 +19,8 @@ D = {  # shared definitions, copied into each schema's $defs
  'how_sure': {'type': 'string', 'enum': ['consensus', 'plausible', 'speculative']},
  'made_by': {'type': 'string', 'enum': ['author-print', 'human', 'machine-reading', 'ai', 'ours-maker-not-recorded']},
  'nfc_text': {'type': 'string', 'description': 'Unicode NFC, no control characters below U+0020 (checker rule K3 enforces; a schema cannot).'},
- 'iso_time': {'type': 'string', 'format': 'date-time', 'pattern': 'Z$', 'description': 'RFC 3339 UTC, ends with Z'},
+ 'iso_time': {'type': 'string', 'pattern': r'^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?Z$', 'description': 'RFC 3339 UTC, ends with Z (real date and time ranges)'},
+ 'safe_path': {'type': 'string', 'minLength': 1, 'pattern': r'^(?!/)(?![A-Za-z]:)(?!.*(^|/)\.\.(/|$))[^\\\x00-\x1f]+$', 'description': 'Relative path inside the package: no leading slash, no drive letter, no `..`, no backslash.'},
  'checked_by': {'type': 'string', 'description': '"unchecked" or "<name>, <YYYY-MM-DD>"', 'pattern': '^(unchecked|.+, [0-9]{4}-[0-9]{2}-[0-9]{2})$'},
 }
 def schema(name, title, body, defs):
@@ -50,22 +51,23 @@ schema('book', 'IBF book manifest (book.json)', {
   'counts': {'type': 'object', 'additionalProperties': False, 'properties': {
      'leaves': {'type': 'integer', 'minimum': 0}, 'lines': {'type': 'integer', 'minimum': 0}, 'words': {'type': 'integer', 'minimum': 0}}},
   'layers': {'type': 'array', 'items': {'type': 'object', 'required': ['name', 'file', 'visibility'], 'additionalProperties': False,
-     'properties': {'name': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*$'}, 'file': S, 'visibility': R('visibility'), 'description': S}}},
+     'properties': {'name': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*$', 'not': {'enum': ['base', 'lexicon']}, 'description': '`base` and `lexicon` are reserved built-in gates and cannot be declared.'}, 'file': R('safe_path'), 'visibility': R('visibility'), 'description': S}}},
   'files': {'type': 'object', 'additionalProperties': False, 'properties': {
-     'pieces': S, 'lexicon': S, 'images': S, 'search_chunks': S, 'embeddings_manifest': S, 'recipes_log': S, 'seal': S}},
+     'pieces': R('safe_path'), 'lexicon': R('safe_path'), 'images': R('safe_path'), 'search_chunks': R('safe_path'), 'embeddings_manifest': R('safe_path'), 'recipes_log': R('safe_path'), 'seal': R('safe_path')}},
   'editions': {'type': 'array', 'items': {'$ref': 'ibf-edition.schema.json'}},
   'speech': {'type': 'object', 'description': 'OPTIONAL; planned, not in v0.2 conformance.'}}},
- ['collection_id', 'release_tag', 'zone', 'visibility'])
+ ['collection_id', 'release_tag', 'zone', 'visibility', 'safe_path'])
 # 2 leaf record (first line of pieces/<leaf>.jsonl)
 schema('leaf', 'IBF leaf record', {
  'type': 'object', 'additionalProperties': False,
  'required': ['id', 'kind', 'printed_page', 'image'],
  'properties': {'id': R('leaf_id'), 'kind': {'const': 'leaf'}, 'printed_page': {'type': 'string', 'description': 'As printed ("342", "xiv", ""); not the scan sequence.'},
+   'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn']},
    'width': {'type': 'integer', 'minimum': 1}, 'height': {'type': 'integer', 'minimum': 1},
    'review': {'enum': ['reviewed', 'partial', 'unreviewed']},
    'image': {'type': 'object', 'additionalProperties': False, 'required': ['media_type', 'sha3_384', 'bytes'], 'properties': {
       'media_type': {'enum': ['image/webp', 'image/png', 'image/jpeg']}, 'sha3_384': R('hex96'), 'bytes': {'type': 'integer', 'minimum': 1},
-      'source_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}}}}, ['leaf_id', 'hex96'])
+      'source_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}}}}, ['leaf_id', 'hex96', 'visibility'])
 # 3 line record
 schema('line', 'IBF line record (with optional words)', {
  'type': 'object', 'additionalProperties': False, 'required': ['id', 'kind', 'zone', 'text'],
@@ -74,7 +76,7 @@ schema('line', 'IBF line record (with optional words)', {
    'box': {'type': 'array', 'items': {'type': 'integer', 'minimum': 0}, 'minItems': 4, 'maxItems': 4, 'description': '[x, y, w, h] in scan pixels (not sealed)'},
    'words': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['id', 'text'], 'properties': {
         'id': R('word_id'), 'text': R('nfc_text'), 'italic': {'type': ['boolean', 'null']}, 'box': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 4, 'maxItems': 4}}}},
-   'status': {'enum': ['live', 'withdrawn']}}}, ['line_id', 'word_id', 'zone', 'nfc_text'])
+   'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn']}}}, ['line_id', 'word_id', 'zone', 'nfc_text', 'visibility'])
 # 4 layer record
 schema('layer-record', 'IBF layer record', {
  'type': 'object', 'additionalProperties': False,
@@ -92,7 +94,7 @@ schema('layer-record', 'IBF layer record', {
  ['anchor_id', 'how_sure', 'made_by', 'checked_by', 'visibility', 'release_tag'])
 # 5 entity
 schema('entity', 'IBF lexicon entity', {
- 'type': 'object', 'additionalProperties': False, 'required': ['id', 'label', 'types', 'names', 'how_sure', 'sources', 'licence'],
+ 'type': 'object', 'additionalProperties': False, 'required': ['id', 'label', 'types', 'names', 'how_sure', 'sources', 'licence', 'visibility', 'status'],
  'properties': {'id': {'type': 'string', 'pattern': '^[a-z0-9]+([:-][a-z0-9]+)*$', 'description': 'e.g. seshat or ent:seshat (the live Budge site uses ent:<slug>)'}, 'label': S,
    'types': {'type': 'array', 'minItems': 1, 'items': {'enum': ['god', 'person', 'place', 'object', 'spell', 'text', 'other']}},
    'names': {'type': 'array', 'minItems': 1, 'items': {'type': 'object', 'additionalProperties': False, 'required': ['form', 'kind'],
@@ -103,10 +105,10 @@ schema('entity', 'IBF lexicon entity', {
 # 6 search chunk
 schema('search-chunk', 'IBF search chunk (the unit that is embedded)', {
  'type': 'object', 'additionalProperties': False, 'required': ['id', 'unit', 'anchors', 'text', 'visibility', 'layer'],
- 'properties': {'id': {'type': 'string', 'pattern': '^[a-z0-9-]+/(c|n|e|l|p)/[A-Za-z0-9._-]+$', 'description': '<collection>/<c text|n note|e entity|l layer|p provenance>/<local>'},
+ 'properties': {'id': {'type': 'string', 'pattern': '^' + COLL + '/(c|n|e|l|p)/[A-Za-z0-9._-]+$', 'description': '<collection>/<c text|n note|e entity|l layer|p provenance>/<local>'},
    'unit': {'enum': ['text', 'footnote', 'note', 'entity', 'layer-record', 'caption', 'alt-text', 'provenance']},
    'anchors': {'type': 'array', 'minItems': 1, 'items': R('anchor_id')}, 'text': R('nfc_text'),
-   'layer': {'type': 'string', 'description': '"base", a declared layer name, or the reserved "lexicon" (gate = the entity record\'s own visibility); the access gate for the hit.'},
+   'layer': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*$', 'description': '"base", a declared layer name, or the reserved "lexicon" (gate = the entity record\'s own visibility); the access gate for the hit.'},
    'entity': {'type': 'string', 'description': 'Entity id in lexicon/entities.jsonl; REQUIRED when layer is "lexicon".'},
    'visibility': R('visibility'), 'licence': S},
  'if': {'properties': {'layer': {'const': 'lexicon'}}, 'required': ['layer']}, 'then': {'required': ['entity']}}, ['anchor_id', 'visibility', 'nfc_text'])
@@ -116,8 +118,8 @@ schema('images', 'IBF images index (images.json)', {
  'properties': {'collection': R('collection_id'), 'visibility': R('visibility'),
    'url_template': {'type': 'string', 'description': 'e.g. /img/{leaf}/w{width}.webp; signed and short-lived unless visibility is public (rule L1).'},
    'leaves': {'type': 'object', 'propertyNames': {'pattern': '^' + LEAFN + '$'}, 'additionalProperties': {'type': 'object', 'additionalProperties': False,
-        'required': ['file'], 'properties': {'file': {'type': 'string', 'description': 'Relative path in a bundle, or a key on the server.'},
-           'visibility': R('visibility'), 'width': {'type': 'integer'}, 'height': {'type': 'integer'}}}}}}, ['collection_id', 'visibility'])
+        'required': ['file'], 'properties': {'file': R('safe_path'),
+           'visibility': R('visibility'), 'width': {'type': 'integer'}, 'height': {'type': 'integer'}}}}}}, ['collection_id', 'visibility', 'safe_path'])
 # 8 embeddings manifest
 schema('embeddings-manifest', 'IBF embeddings manifest (derived data, outside the seal)', {
  'type': 'object', 'additionalProperties': False, 'required': ['format', 'collection', 'release', 'model', 'dimension', 'chunk_rule', 'chunks_hash'],
@@ -125,7 +127,7 @@ schema('embeddings-manifest', 'IBF embeddings manifest (derived data, outside th
    'model': {'type': 'object', 'required': ['id', 'version'], 'additionalProperties': False, 'properties': {'id': S, 'version': S}},
    'dimension': {'type': 'integer', 'minimum': 1}, 'chunk_rule': {'type': 'string', 'description': 'Plain, exact rule (or a recipe id) to rebuild the chunks.'},
    'chunks_hash': R('hex96'), 'vectors': {'type': 'string', 'description': 'Relative path of the vectors file, or empty when only the rebuild rule ships.'},
-   'public_piece_hashes_only': {'const': True}}}, ['collection_id', 'release_tag', 'hex96'])
+   'public_piece_hashes_only': {'const': True, 'description': 'True: the vectors and chunks cover public pieces only (Q5).'}}}, ['collection_id', 'release_tag', 'hex96'])
 # 9 recipes.log line
 schema('recipe-log', 'IBF recipes.log entry (one JSON line)', {
  'type': 'object', 'additionalProperties': False, 'required': ['time', 'recipe', 'input_hash', 'output_hash', 'checked_by'],
@@ -149,7 +151,7 @@ schema('ibf-edition', 'IBF edition record (ibf-edition/1; sealing formats v1)', 
  'type': 'object', 'additionalProperties': False, 'required': ['format', 'collection', 'edition', 'edition_id', 'form', 'sealed_release', 'release_digest', 'isbn'],
  'properties': {'format': {'const': 'ibf-edition/1'}, 'collection': R('collection_id'), 'edition': S, 'edition_id': R('edition_id'),
    'form': {'enum': ['bundle', 'epub', 'pdf']}, 'sealed_release': {'type': 'string', 'pattern': '^([0-9a-f]{96})?$'}, 'release_digest': {'type': 'string', 'pattern': '^([0-9a-f]{96})?$'},
-   'isbn': {'type': 'string', 'pattern': '^([0-9]{13})?$'}, 'publisher': S},
+   'isbn': {'type': 'string', 'pattern': '^(97[89][0-9]{10})?$'}, 'publisher': S},
   'if': {'properties': {'isbn': {'minLength': 1}}, 'required': ['isbn']}, 'then': {'properties': {'sealed_release': {'minLength': 96}}}},
  ['collection_id', 'edition_id'])
 print('schemas written:', sorted(os.listdir(OUT)))

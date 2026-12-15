@@ -44,7 +44,9 @@
   "names",
   "how_sure",
   "sources",
-  "licence"
+  "licence",
+  "visibility",
+  "status"
  ],
  "properties": {
   "id": {

@@ -33,7 +33,7 @@
  "properties": {
   "id": {
    "type": "string",
-   "pattern": "^[a-z0-9-]+/(c|n|e|l|p)/[A-Za-z0-9._-]+$",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/(c|n|e|l|p)/[A-Za-z0-9._-]+$",
    "description": "<collection>/<c text|n note|e entity|l layer|p provenance>/<local>"
   },
   "unit": {
@@ -60,6 +60,7 @@
   },
   "layer": {
    "type": "string",
+   "pattern": "^[a-z][a-z0-9-]*$",
    "description": "\"base\", a declared layer name, or the reserved \"lexicon\" (gate = the entity record's own visibility); the access gate for the hit."
   },
   "entity": {

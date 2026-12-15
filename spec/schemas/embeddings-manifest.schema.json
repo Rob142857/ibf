@@ -72,7 +72,8 @@
    "description": "Relative path of the vectors file, or empty when only the rebuild rule ships."
   },
   "public_piece_hashes_only": {
-   "const": true
+   "const": true,
+   "description": "True: the vectors and chunks cover public pieces only (Q5)."
   }
  }
 }

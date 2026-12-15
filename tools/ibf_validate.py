@@ -13,6 +13,12 @@ schemas = {}
 for f in glob.glob(os.path.join(SCH, '*.schema.json')):
     s = load(f); schemas[os.path.basename(f)[:-12]] = s
     reg = reg.with_resource(s['$id'], Resource.from_contents(s)); reg = reg.with_resource(os.path.basename(f), Resource.from_contents(s))
+# characters a sealed text MUST NOT contain (rule B2): C0 and C1 controls, bidi overrides and isolates, zero-width space and joiner marks other than
+# ZWNJ/ZWJ (kept: Persian needs them), word joiner, BOM, tag characters, unassigned code points (Unicode 15.1 pinned: unassigned means Cn in unicodedata of this build)
+BANNED = re.compile('[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\U000e0000-\U000e007f]')
+def bad_text(t): return unicodedata.normalize('NFC', t) != t or bool(BANNED.search(t)) or any(unicodedata.category(c) == 'Cn' for c in t)
+RANK = {'public': 0, 'plan': 1, 'private': 2}
+ID_RE = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(?:/[rtfchp][0-9]{2,3}(?:/w[0-9]{2,4})?)?')
 def val(name, obj):
     return [e.message for e in Draft202012Validator(schemas[name], registry=reg).iter_errors(obj)]
 def check(pkg):
@@ -34,6 +40,7 @@ def check(pkg):
             sch = 'leaf' if r.get('kind') == 'leaf' else 'line'
             er = val(sch, r); add('K2', not er, '; '.join(er[:2]), r.get('id', f))
             rid = r.get('id', '')
+            if not ID_RE.fullmatch(rid): add('K4', False, 'id does not match the grammar exactly (no trailing characters)', rid)
             if rid in ids: add('K4', False, 'duplicate id', rid)
             ids.add(rid)
             if not rid.startswith(coll + '/'): add('K4', False, 'id not in collection ' + coll, rid)
@@ -41,7 +48,7 @@ def check(pkg):
             elif r.get('kind') == 'line':
                 lines[rid] = r
                 for t in [r.get('text', '')] + [w.get('text', '') for w in r.get('words', [])]:
-                    if unicodedata.normalize('NFC', t) != t or any(ord(c) < 32 for c in t): add('K3', False, 'text not NFC or has control character', rid); text_ok = False
+                    if bad_text(t): add('K3', False, 'text not NFC, or has a control, bidi-override, zero-width, tag or unassigned character (B2)', rid); text_ok = False
                 for w in r.get('words', []):
                     words[w['id']] = w
                     if not w['id'].startswith(rid + '/'): add('K4', False, 'word id not under its line', w['id'])
@@ -58,6 +65,14 @@ def check(pkg):
     add('K5', not c or (c.get('leaves', len(leaves)) == len(leaves) and c.get('lines', len(lines)) == len(lines) and c.get('words', len(words)) == len(words)), 'counts in book.json do not match the pieces')
     # layers (L2: a public export may not hold a non-public layer)
     anchors = set(leaves) | set(lines) | set(words); layer_vis = {}
+    bvis = book.get('visibility', 'private')
+    pvis = {}   # effective visibility of every piece: its own, else the book's (Y9)
+    for i, r in list(leaves.items()) + list(lines.items()): pvis[i] = r.get('visibility', bvis)
+    for i, w in words.items(): pvis[i] = pvis.get('/'.join(i.split('/')[:3]), bvis)
+    def anchor_floor(anc):
+        # the least public piece among anchors (higher rank = less public); an anchor on a word counts as its line
+        rs = [RANK[pvis.get(a, pvis.get('/'.join(a.split('/')[:3]), bvis))] for a in anc]
+        return max(rs) if rs else 0
     for L in book.get('layers', []):
         layer_vis[L['name']] = L['visibility']
         lp = P(L['file'])
@@ -68,6 +83,8 @@ def check(pkg):
             for a in r.get('anchors', []):
                 if a not in anchors: add('K6', False, 'anchor does not exist: ' + a, r.get('id', ''))
             if r.get('layer') != L['name']: add('K6', False, 'record layer name differs from file layer', r.get('id', ''))
+            if RANK.get(r.get('visibility', 'private'), 2) < RANK[L['visibility']]: add('K6', False, 'record is more public than its layer (Y5)', r.get('id', ''))
+            if RANK.get(r.get('visibility', 'private'), 2) < anchor_floor(r.get('anchors', [])): add('K6', False, 'record is more public than the least public piece it is anchored on (Y9)', r.get('id', ''))
     # text_basis: a correction's `before` must be in the line text when as-printed, its `after` when corrected
     basis = book.get('text_basis')
     for L in book.get('layers', []):
@@ -110,8 +127,8 @@ def check(pkg):
                 lv = ent_vis.get(r.get('entity'))
                 if lv is None: add('K8', False, 'lexicon chunk names an entity that is not in lexicon/entities.jsonl', r.get('id', '')); continue
             else: lv = layer_vis.get(r.get('layer'), 'public' if r.get('layer') == 'base' else 'private')
-            rank = {'public': 0, 'plan': 1, 'private': 2}
-            if rank[r.get('visibility', 'private')] < rank[lv]: add('K8', False, 'chunk is more public than its layer (rule S17/S19)', r.get('id', ''))
+            if RANK[r.get('visibility', 'private')] < RANK[lv]: add('K8', False, 'chunk is more public than its layer (rule S17/S19)', r.get('id', ''))
+            if r.get('layer') != 'lexicon' and RANK[r.get('visibility', 'private')] < anchor_floor(r.get('anchors', [])): add('K8', False, 'chunk is more public than the least public piece it is anchored on (Y9, Q4)', r.get('id', ''))
         mp = P(book.get('files', {}).get('embeddings_manifest', 'search/embeddings-manifest.json'))
         if os.path.isfile(mp):
             m = load(mp); er = val('embeddings-manifest', m); add('K8', not er, '; '.join(er[:2]), 'embeddings-manifest.json')
@@ -176,5 +193,9 @@ def main(argv):
         elif bad:
             for b in bad[:20]: print('FAIL %s: %s%s' % (rule, b[2], ' [' + b[3] + ']' if b[3] else ''))
         else: print('PASS %s' % rule)
+    # a pass on K9/K10 means the seal FILES agree; it does not mean the signature or Merkle root was verified here (review finding 3)
+    if os.path.isfile(os.path.join(pkg, 'seal', 'manifest.json')):
+        msg = 'seal present: files consistent; signature and Merkle root NOT verified by this checker. Run `ibf-seal verify` before calling this book sealed.'
+        print(json.dumps({'rule': 'NOTE', 'status': 'INFO', 'message': msg}) if as_json else 'NOTE ' + msg)
     return 1 if fails else 0
 if __name__ == '__main__': sys.exit(main(sys.argv))

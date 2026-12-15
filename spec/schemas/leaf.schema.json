@@ -10,6 +10,14 @@
   "hex96": {
    "type": "string",
    "pattern": "^[0-9a-f]{96}$"
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
   }
  },
  "type": "object",
@@ -30,6 +38,15 @@
   "printed_page": {
    "type": "string",
    "description": "As printed (\"342\", \"xiv\", \"\"); not the scan sequence."
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "status": {
+   "enum": [
+    "live",
+    "withdrawn"
+   ]
   },
   "width": {
    "type": "integer",

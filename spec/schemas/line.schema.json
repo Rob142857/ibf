@@ -25,6 +25,14 @@
   "nfc_text": {
    "type": "string",
    "description": "Unicode NFC, no control characters below U+0020 (checker rule K3 enforces; a schema cannot)."
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
   }
  },
  "type": "object",
@@ -99,6 +107,9 @@
      }
     }
    }
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
   },
   "status": {
    "enum": [
