@@ -77,7 +77,7 @@ Y8 Layers point at pieces and never change them (core rule R1); a layer removed 
 
 ## 5. Lexicon (E)
 E0 An entity id is `^[a-z0-9]+([:-][a-z0-9]+)*$` (a prefix form such as `ent:ra` is allowed); an entity's `status` is `live`, `withdrawn` or `held-for-review` (a draft not yet reviewed is `held-for-review`, never `live`). [K2]
-E1 Each entity MUST carry an id, a label, at least one type, at least one name form (each with `kind`: as-printed, modern, transliteration, variant, translation), `how_sure`, `sources`, `licence`. [K2]
+E1 Each entity MUST carry an id, a label, at least one type (`god`, `person`, `place`, `object`, `spell`, `text`, `collective`, `epithet`, `other`), at least one name form (each with `kind`: as-printed, modern, transliteration, variant, translation), `how_sure`, `sources`, `licence`, `visibility`, `status`. A source is a plain string or an object `{ref, id?, page?, note?}` (same for layer records); a name form MAY carry its own `note` and `sources`. A layer record's local id MAY contain a colon (for example `corrections/cor:a-m0001`). [K2]
 E2 A modern name and every name as printed or variant MUST both be listed, so a search for either finds the entity (for example a modern "Seshat" and a printed "Sesheta"). [review, Q3]
 E3 External ids (Wikidata, TLA) MAY be listed and MUST be shown to readers only for `how_sure: consensus`. [review]
 E4 Ordinary words are not entities in v0.2 (a glossary of ordinary words is planned). [review]

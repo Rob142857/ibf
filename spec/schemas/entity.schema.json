@@ -33,6 +33,35 @@
     "plan",
     "private"
    ]
+  },
+  "source": {
+   "anyOf": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "ref"
+     ],
+     "properties": {
+      "ref": {
+       "type": "string"
+      },
+      "id": {
+       "type": "string"
+      },
+      "page": {
+       "type": "string"
+      },
+      "note": {
+       "type": "string"
+      }
+     }
+    }
+   ],
+   "description": "A source: a plain string, or an object {ref, id?, page?, note?} that keeps where in the source it comes from."
   }
  },
  "type": "object",
@@ -68,6 +97,8 @@
      "object",
      "spell",
      "text",
+     "collective",
+     "epithet",
      "other"
     ]
    }
@@ -97,6 +128,15 @@
      },
      "lang": {
       "type": "string"
+     },
+     "note": {
+      "type": "string"
+     },
+     "sources": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/source"
+      }
      }
     }
    }
@@ -120,7 +160,7 @@
    "type": "array",
    "minItems": 1,
    "items": {
-    "type": "string"
+    "$ref": "#/$defs/source"
    }
   },
   "licence": {

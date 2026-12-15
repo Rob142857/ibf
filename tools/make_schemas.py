@@ -19,6 +19,7 @@ D = {  # shared definitions, copied into each schema's $defs
  'how_sure': {'type': 'string', 'enum': ['consensus', 'plausible', 'speculative']},
  'made_by': {'type': 'string', 'enum': ['author-print', 'human', 'machine-reading', 'ai', 'ours-maker-not-recorded']},
  'nfc_text': {'type': 'string', 'description': 'Unicode NFC, no control characters below U+0020 (checker rule K3 enforces; a schema cannot).'},
+ 'source': {'anyOf': [{'type': 'string'}, {'type': 'object', 'additionalProperties': False, 'required': ['ref'], 'properties': {'ref': {'type': 'string'}, 'id': {'type': 'string'}, 'page': {'type': 'string'}, 'note': {'type': 'string'}}}], 'description': 'A source: a plain string, or an object {ref, id?, page?, note?} that keeps where in the source it comes from.'},
  'iso_time': {'type': 'string', 'pattern': r'^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?Z$', 'description': 'RFC 3339 UTC, ends with Z (real date and time ranges)'},
  'safe_path': {'type': 'string', 'minLength': 1, 'pattern': r'^(?!/)(?![A-Za-z]:)(?!.*(^|/)\.\.(/|$))[^\\\x00-\x1f]+$', 'description': 'Relative path inside the package: no leading slash, no drive letter, no `..`, no backslash.'},
  'checked_by': {'type': 'string', 'description': '"unchecked" or "<name>, <YYYY-MM-DD>"', 'pattern': '^(unchecked|.+, [0-9]{4}-[0-9]{2}-[0-9]{2})$'},
@@ -81,27 +82,27 @@ schema('line', 'IBF line record (with optional words)', {
 schema('layer-record', 'IBF layer record', {
  'type': 'object', 'additionalProperties': False,
  'required': ['id', 'layer', 'kind', 'anchors', 'value', 'how_sure', 'made_by', 'checked_by', 'sources', 'licence', 'visibility', 'release', 'status'],
- 'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*/[A-Za-z0-9._-]+$', 'description': '<layer>/<local id>'},
+ 'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*/[A-Za-z0-9._:-]+$', 'description': '<layer>/<local id>; the local id may contain a colon (for example cor:a-m0001)'},
    'layer': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*$'},
    'kind': {'enum': ['modern-name', 'correction', 'entity-mention', 'note', 'translation', 'transliteration', 'gloss', 'verse-unit', 'commentary-link', 'other']},
    'anchors': {'type': 'array', 'minItems': 1, 'items': R('anchor_id')},
    'value': {'type': 'object', 'description': 'Kind-specific payload, e.g. {"printed":"Sesheta","modern":"Seshat"}.'},
    'how_sure': R('how_sure'), 'made_by': R('made_by'), 'checked_by': R('checked_by'),
    'recipe': {'type': 'string', 'description': 'Required when made_by is "ai": recipe id from recipes.log.'},
-   'sources': {'type': 'array', 'minItems': 1, 'items': S}, 'licence': S, 'visibility': R('visibility'),
+   'sources': {'type': 'array', 'minItems': 1, 'items': R('source')}, 'licence': S, 'visibility': R('visibility'),
    'release': R('release_tag'), 'status': {'enum': ['live', 'withdrawn', 'held-for-review']}},
  'if': {'properties': {'made_by': {'const': 'ai'}}}, 'then': {'required': ['recipe']}},
- ['anchor_id', 'how_sure', 'made_by', 'checked_by', 'visibility', 'release_tag'])
+ ['anchor_id', 'how_sure', 'made_by', 'checked_by', 'visibility', 'release_tag', 'source'])
 # 5 entity
 schema('entity', 'IBF lexicon entity', {
  'type': 'object', 'additionalProperties': False, 'required': ['id', 'label', 'types', 'names', 'how_sure', 'sources', 'licence', 'visibility', 'status'],
  'properties': {'id': {'type': 'string', 'pattern': '^[a-z0-9]+([:-][a-z0-9]+)*$', 'description': 'e.g. seshat or ent:seshat (the live Budge site uses ent:<slug>)'}, 'label': S,
-   'types': {'type': 'array', 'minItems': 1, 'items': {'enum': ['god', 'person', 'place', 'object', 'spell', 'text', 'other']}},
+   'types': {'type': 'array', 'minItems': 1, 'items': {'enum': ['god', 'person', 'place', 'object', 'spell', 'text', 'collective', 'epithet', 'other']}},
    'names': {'type': 'array', 'minItems': 1, 'items': {'type': 'object', 'additionalProperties': False, 'required': ['form', 'kind'],
-       'properties': {'form': S, 'kind': {'enum': ['as-printed', 'modern', 'transliteration', 'variant', 'translation']}, 'lang': S}}},
+       'properties': {'form': S, 'kind': {'enum': ['as-printed', 'modern', 'transliteration', 'variant', 'translation']}, 'lang': S, 'note': S, 'sources': {'type': 'array', 'items': R('source')}}}},
    'how_sure': R('how_sure'), 'external': {'type': 'object', 'additionalProperties': False, 'properties': {'wikidata': S, 'tla_lemma': S}},
-   'sources': {'type': 'array', 'minItems': 1, 'items': S}, 'licence': S, 'made_by': R('made_by'), 'checked_by': R('checked_by'),
-   'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn', 'held-for-review']}}}, ['how_sure', 'made_by', 'checked_by', 'visibility'])
+   'sources': {'type': 'array', 'minItems': 1, 'items': R('source')}, 'licence': S, 'made_by': R('made_by'), 'checked_by': R('checked_by'),
+   'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn', 'held-for-review']}}}, ['how_sure', 'made_by', 'checked_by', 'visibility', 'source'])
 # 6 search chunk
 schema('search-chunk', 'IBF search chunk (the unit that is embedded)', {
  'type': 'object', 'additionalProperties': False, 'required': ['id', 'unit', 'anchors', 'text', 'visibility', 'layer'],

@@ -71,6 +71,7 @@ export function validate(schema, value, root = schema, path = "") {
       else if (schema.additionalProperties && typeof schema.additionalProperties === "object") errs.push(...validate(schema.additionalProperties, v, root, `${path}/${k}`));
     }
   }
+  if (schema.anyOf && !schema.anyOf.some((sub) => validate(sub, value, root, path).length === 0)) err("matches none of the allowed forms");
   if (schema.not && validate(schema.not, value, root, path).length === 0) err("is not allowed here");
   if (schema.if) {
     if (validate(schema.if, value, root, path).length === 0 && schema.then) errs.push(...validate(schema.then, value, root, path));
