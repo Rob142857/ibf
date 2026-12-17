@@ -177,3 +177,49 @@ fn verify_zip_bundle_via_cli_and_refuse_unreadable() {
     assert_eq!(run(&["verify", zf.to_str().unwrap(), "--pin", &fpr]).status.code(), Some(1), "a bundle without pieces is not 'verified' unless --seal-only says so");
     assert_eq!(run(&["verify", d.path().join("nope").to_str().unwrap()]).status.code(), Some(2));
 }
+
+#[test]
+fn cli_range_proof_and_one_file_bundle() {
+    let d = tempfile::tempdir().unwrap();
+    let pkg = d.path().join("pkg");
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ani-sample"), &pkg);
+    let seedf = d.path().join("test.seed");
+    let seeds = seedf.to_str().unwrap();
+    let k = run(&["keygen", "--out", seeds]);
+    let fp = String::from_utf8_lossy(&k.stdout).trim().to_string();
+    let pk = pkg.to_str().unwrap();
+    let s = run(&[
+        "seal", pk, "--seed", seeds, "--collection", "ani-1913-v2", "--release", "stage0/ani-1913-v2/2026-11-25c", "--edition", "1",
+        "--publisher", "did:example:IBF-TEST", "--rights-basis", "test data", "--asserted-at", "2026-12-15T00:00:00Z",
+    ]);
+    assert!(s.status.success(), "{}", out(&s));
+
+    // a whole page as one range proof, checked against the root, then against the package with a pin
+    let pf = d.path().join("range.json");
+    let p = run(&["proof-range", pk, "--prefix", "ani-1913-v2/0016", "--out", pf.to_str().unwrap()]);
+    assert!(p.status.success(), "{}", out(&p));
+    let vp = run(&["verify-proof", pf.to_str().unwrap(), "--root", ANI_ROOT]);
+    assert_eq!(vp.status.code(), Some(0), "{}", out(&vp));
+    assert!(out(&vp).contains("consecutive leaves"));
+    assert_eq!(run(&["verify-proof", pf.to_str().unwrap(), "--root", &"b".repeat(96)]).status.code(), Some(1));
+    let vp = run(&["verify-proof", pf.to_str().unwrap(), "--package", pk, "--pin", &fp]);
+    assert_eq!(vp.status.code(), Some(0), "{}", out(&vp));
+
+    // the one-file bundle: no pin = NOT PROVEN (3), right pin = 0, wrong pin = 1
+    let bf = d.path().join("bundle.json");
+    let b = run(&["proof-range", pk, "--from", "ani-1913-v2/0016/r01", "--to", "ani-1913-v2/0016/t02", "--bundle", "--out", bf.to_str().unwrap()]);
+    assert!(b.status.success(), "{}", out(&b));
+    let v = run(&["verify-bundle", bf.to_str().unwrap()]);
+    assert_eq!(v.status.code(), Some(3), "{}", out(&v));
+    assert!(out(&v).contains("NOT PROVEN"));
+    let v = run(&["verify-bundle", bf.to_str().unwrap(), "--pin", &fp]);
+    assert_eq!(v.status.code(), Some(0), "{}", out(&v));
+    let v = run(&["verify-bundle", bf.to_str().unwrap(), "--pin", &"a".repeat(96)]);
+    assert_eq!(v.status.code(), Some(1), "{}", out(&v));
+    // a single-piece bundle works too
+    let bf1 = d.path().join("bundle1.json");
+    assert!(run(&["proof", pk, "ani-1913-v2/0016/t02", "--bundle", "--out", bf1.to_str().unwrap()]).status.success());
+    assert_eq!(run(&["verify-bundle", bf1.to_str().unwrap(), "--pin", &fp]).status.code(), Some(0));
+    // the bundle is small: no package, no images
+    assert!(std::fs::metadata(&bf).unwrap().len() < 120_000);
+}

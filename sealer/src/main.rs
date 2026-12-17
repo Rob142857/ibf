@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use ibf_seal::pkg::Package;
 use ibf_seal::verify::{verify, Status, VerifyOpts};
-use ibf_seal::{keyhist, keys, proof, seal, util};
+use ibf_seal::{bundle, keyhist, keys, proof, seal, util};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -72,6 +72,30 @@ enum Cmd {
         piece_id: String,
         #[arg(long)]
         out: Option<PathBuf>,
+        #[arg(long, help = "wrap the proof, release, signature and key history in one ibf-bundle/1 file")]
+        bundle: bool,
+    },
+    /// Make ONE proof (ibf-proof/2) for a run of consecutive public pieces, with its two neighbours.
+    ProofRange {
+        package: PathBuf,
+        #[arg(long, conflicts_with_all = ["from", "to"], help = "a piece id: it and everything under it (a leaf and all its lines)")]
+        prefix: Option<String>,
+        #[arg(long, requires = "to", help = "first piece id of the run")]
+        from: Option<String>,
+        #[arg(long, requires = "from", help = "last piece id of the run")]
+        to: Option<String>,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, help = "wrap the proof, release, signature and key history in one ibf-bundle/1 file")]
+        bundle: bool,
+    },
+    /// Check a one-file bundle. Needs --pin or --key-history you trust, or the answer is NOT PROVEN.
+    VerifyBundle {
+        bundle: PathBuf,
+        #[arg(long)]
+        pin: Option<String>,
+        #[arg(long)]
+        key_history: Option<PathBuf>,
     },
     /// Check a proof file against a trusted release root.
     VerifyProof {
@@ -112,6 +136,17 @@ enum Cmd {
         #[arg(long)]
         at: Option<String>,
     },
+}
+
+fn write_json(v: &serde_json::Value, out: Option<PathBuf>) -> Result<(), String> {
+    let text = String::from_utf8(seal::pretty(v)).unwrap();
+    match out {
+        Some(o) => std::fs::write(&o, text).map_err(|e| format!("cannot write the file: {}", e.kind())),
+        None => {
+            print!("{text}");
+            Ok(())
+        }
+    }
 }
 
 fn read_json(p: &PathBuf) -> Result<serde_json::Value, String> {
@@ -225,13 +260,51 @@ fn run(cli: Cli) -> Result<u8, String> {
             }
             Ok(if !rep.ok() { 1 } else if !rep.trusted { 3 } else { 0 })
         }
-        Cmd::Proof { package, piece_id, out } => {
+        Cmd::Proof { package, piece_id, out, bundle: wrap } => {
             let pkg = Package::open(&package)?;
-            let p = proof::make_proof(&pkg, &piece_id).map_err(|f| f.to_string())?;
-            let text = String::from_utf8(seal::pretty(&p)).unwrap();
-            match out {
-                Some(o) => std::fs::write(&o, text).map_err(|e| format!("cannot write the proof: {}", e.kind()))?,
-                None => print!("{text}"),
+            let mut p = proof::make_proof(&pkg, &piece_id).map_err(|f| f.to_string())?;
+            if wrap {
+                p = bundle::make_bundle(&pkg, p).map_err(|f| f.to_string())?;
+            }
+            write_json(&p, out)?;
+            Ok(0)
+        }
+        Cmd::ProofRange { package, prefix, from, to, out, bundle: wrap } => {
+            let pkg = Package::open(&package)?;
+            let sel = match (&prefix, &from, &to) {
+                (Some(p), None, None) => proof::Select::Prefix(p),
+                (None, Some(a), Some(b)) => proof::Select::Range(a, b),
+                _ => return Err("give --prefix <id>, or --from <id> --to <id>".into()),
+            };
+            let mut p = proof::make_range_proof(&pkg, sel).map_err(|f| f.to_string())?;
+            if wrap {
+                p = bundle::make_bundle(&pkg, p).map_err(|f| f.to_string())?;
+            }
+            write_json(&p, out)?;
+            Ok(0)
+        }
+        Cmd::VerifyBundle { bundle: bf, pin, key_history } => {
+            let b = read_json(&bf)?;
+            let kh = match key_history {
+                Some(f) => Some(read_json(&f)?),
+                None => None,
+            };
+            let r = bundle::check_bundle(&b, pin, kh);
+            for l in &r.lines {
+                println!("{l}");
+            }
+            for n in &r.notes {
+                println!("note: {n}");
+            }
+            if !r.signed || !r.proof_ok {
+                return Ok(1);
+            }
+            if !r.trusted {
+                println!("NOT PROVEN: the proof is sound and the release signature is valid, but the signer is only the key the file names. Give --pin <fingerprint> or --key-history from a source you trust.");
+                return Ok(3);
+            }
+            if !r.complete_tail {
+                println!("PARTIAL: the run is proven, but its end is not proven to be the end of the public pieces (the next entry is hidden).");
             }
             Ok(0)
         }
@@ -263,9 +336,12 @@ fn run(cli: Cli) -> Result<u8, String> {
                 }
                 _ => return Err("give --root <release_root> or --package <path> with --pin or --key-history".into()),
             };
-            match proof::check_proof(&p, &trusted, expect.as_ref().map(|(c, r)| (c.as_str(), r.as_str()))) {
-                Ok(m) => {
+            match proof::check_any(&p, &trusted, expect.as_ref().map(|(c, r)| (c.as_str(), r.as_str()))) {
+                Ok((m, complete)) => {
                     println!("PASS {m}");
+                    if !complete {
+                        println!("PARTIAL: the run is proven, but its end is not proven to be the end of the public pieces (the next entry is hidden).");
+                    }
                     Ok(0)
                 }
                 Err(f) => {

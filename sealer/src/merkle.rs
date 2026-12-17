@@ -120,3 +120,67 @@ pub fn check_inclusion(leaf: &str, index: usize, count: usize, siblings: &[Strin
     }
     s == 0 && bound_root(count, &r) == root
 }
+
+// ---- range proofs (ibf-proof/2): any run of consecutive leaves, tree and root unchanged ----
+
+/// The subtree hashes that cover everything OUTSIDE the leaf indexes `lo..=hi`, left to right.
+/// With the leaves of the run itself, they rebuild the same release root as the full tree.
+pub fn range_support(leaves: &[String], lo: usize, hi: usize) -> Option<Vec<String>> {
+    if lo > hi || hi >= leaves.len() || check(leaves).is_err() {
+        return None;
+    }
+    let hs: Vec<String> = leaves.iter().map(|l| hash_leaf(l)).collect();
+    let mut out = Vec::new();
+    support_rec(&hs, 0, hs.len(), lo, hi, &mut out);
+    Some(out)
+}
+
+fn support_rec(hs: &[String], s: usize, e: usize, lo: usize, hi: usize, out: &mut Vec<String>) {
+    if e <= lo || s > hi {
+        out.push(subtree(&hs[s..e]));
+        return;
+    }
+    if e - s == 1 {
+        return;
+    }
+    let k = pow2_below(e - s);
+    support_rec(hs, s, s + k, lo, hi, out);
+    support_rec(hs, s + k, e, lo, hi, out);
+}
+
+fn verify_rec(
+    s: usize,
+    e: usize,
+    lo: usize,
+    known: &[String],
+    support: &mut std::slice::Iter<'_, String>,
+) -> Option<String> {
+    let hi = lo + known.len() - 1;
+    if e <= lo || s > hi {
+        return support.next().cloned();
+    }
+    if e - s == 1 {
+        return Some(hash_leaf(&known[s - lo]));
+    }
+    let k = pow2_below(e - s);
+    let l = verify_rec(s, s + k, lo, known, support)?;
+    let r = verify_rec(s + k, e, lo, known, support)?;
+    Some(hash_node(&l, &r))
+}
+
+/// Check a run of consecutive leaves (`known`, starting at index `lo`) plus the outside subtree
+/// hashes against the bound release root. Every supplied hash must be used, none may be left over.
+pub fn check_range(known: &[String], lo: usize, count: usize, support: &[String], root: &str) -> bool {
+    if known.is_empty() || count < 1 || lo >= count || known.len() > count - lo {
+        return false;
+    }
+    if !is_hex96(root) || !known.iter().all(|l| is_hex96(l)) || !support.iter().all(|s| is_hex96(s)) {
+        return false;
+    }
+    let mut it = support.iter();
+    let r = match verify_rec(0, count, lo, known, &mut it) {
+        Some(r) => r,
+        None => return false,
+    };
+    it.next().is_none() && bound_root(count, &r) == root
+}

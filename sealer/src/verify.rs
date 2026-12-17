@@ -145,6 +145,46 @@ struct Loaded {
     keyfile: Value,
 }
 
+fn check_release_shape(release: &Value) -> R<()> {
+    only_keys(
+        release,
+        &["format", "publisher", "collection", "release", "count", "release_root", "manifest_hash", "prev_release_root", "sig_alg", "text_basis", "rights_claim"],
+        &["embeddings_manifest_hash"],
+        "release",
+        "S0",
+    )?;
+    if str_field(release, "format") != Some("ibf-release/1") {
+        return Err(Fail::new("S0", "-", "release format must be ibf-release/1"));
+    }
+    if str_field(release, "sig_alg") != Some(SIG_ALG) {
+        return Err(Fail::new("S0", "-", "sig_alg must be ML-DSA-87 for a v1 seal"));
+    }
+    if !matches!(str_field(release, "text_basis"), Some("as-printed") | Some("corrected")) {
+        return Err(Fail::new("S0", "-", "release text_basis must be as-printed or corrected"));
+    }
+    if str_field(release, "publisher").map(|p| p.is_empty()).unwrap_or(true) {
+        return Err(Fail::new("S0", "-", "release publisher must be a non-empty string"));
+    }
+    count_field(release, "release", "S0")?;
+    hex96_field(release, "release_root", "release", "S0", false)?;
+    hex96_field(release, "manifest_hash", "release", "S0", false)?;
+    hex96_field(release, "prev_release_root", "release", "S0", true)?;
+    if release.get("embeddings_manifest_hash").is_some() {
+        hex96_field(release, "embeddings_manifest_hash", "release", "S0", true)?;
+    }
+    let rc = &release["rights_claim"];
+    only_keys(rc, &["claimant", "basis", "asserted_at"], &[], "rights_claim", "S0")?;
+    for k in ["claimant", "basis"] {
+        if rc.get(k).and_then(|x| x.as_str()).is_none() {
+            return Err(Fail::new("S0", "-", format!("rights_claim.{k} must be a string")));
+        }
+    }
+    if !is_utc_time(str_field(rc, "asserted_at").unwrap_or("")) {
+        return Err(Fail::new("S0", "-", "rights_claim.asserted_at must be RFC 3339 UTC with a Z suffix (YYYY-MM-DDTHH:MM:SSZ)"));
+    }
+    Ok(())
+}
+
 fn load_seal(pkg: &Package) -> R<Loaded> {
     let get = |rel: &str| pkg.read(rel).ok_or_else(|| Fail::new("S0", "-", format!("{rel} is missing")));
     let manifest = parse_json(&get("seal/manifest.json")?, "seal/manifest.json", "S0")?;
@@ -177,44 +217,9 @@ fn load_seal(pkg: &Package) -> R<Loaded> {
         }
     }
 
-    only_keys(
-        &release,
-        &["format", "publisher", "collection", "release", "count", "release_root", "manifest_hash", "prev_release_root", "sig_alg", "text_basis", "rights_claim"],
-        &["embeddings_manifest_hash"],
-        "release",
-        "S0",
-    )?;
-    if str_field(&release, "format") != Some("ibf-release/1") {
-        return Err(Fail::new("S0", "-", "release format must be ibf-release/1"));
-    }
-    if str_field(&release, "sig_alg") != Some(SIG_ALG) {
-        return Err(Fail::new("S0", "-", "sig_alg must be ML-DSA-87 for a v1 seal"));
-    }
-    if !matches!(str_field(&release, "text_basis"), Some("as-printed") | Some("corrected")) {
-        return Err(Fail::new("S0", "-", "release text_basis must be as-printed or corrected"));
-    }
-    if str_field(&release, "publisher").map(|p| p.is_empty()).unwrap_or(true) {
-        return Err(Fail::new("S0", "-", "release publisher must be a non-empty string"));
-    }
-    count_field(&release, "release", "S0")?;
-    hex96_field(&release, "release_root", "release", "S0", false)?;
-    hex96_field(&release, "manifest_hash", "release", "S0", false)?;
-    hex96_field(&release, "prev_release_root", "release", "S0", true)?;
-    if release.get("embeddings_manifest_hash").is_some() {
-        hex96_field(&release, "embeddings_manifest_hash", "release", "S0", true)?;
-    }
+    check_release_shape(&release)?;
     if str_field(&release, "collection") != Some(mc) || str_field(&release, "release") != str_field(&manifest, "release") {
         return Err(Fail::new("S0", "-", "release and manifest name a different collection or release"));
-    }
-    let rc = &release["rights_claim"];
-    only_keys(rc, &["claimant", "basis", "asserted_at"], &[], "rights_claim", "S0")?;
-    for k in ["claimant", "basis"] {
-        if rc.get(k).and_then(|x| x.as_str()).is_none() {
-            return Err(Fail::new("S0", "-", format!("rights_claim.{k} must be a string")));
-        }
-    }
-    if !is_utc_time(str_field(rc, "asserted_at").unwrap_or("")) {
-        return Err(Fail::new("S0", "-", "rights_claim.asserted_at must be RFC 3339 UTC with a Z suffix (YYYY-MM-DDTHH:MM:SSZ)"));
     }
     Ok(Loaded { manifest, release, sig_hex, keyfile })
 }
@@ -312,10 +317,10 @@ fn rule_s2(l: &Loaded, rep: &mut Report) -> R<String> {
     Ok(format!("{n} unique leaves, count bound, release_root {}", &root[..16]))
 }
 
-fn rule_s3(pkg: &Package, l: &Loaded, opts: &VerifyOpts, rep: &mut Report) -> R<(String, Hist)> {
+fn rule_s3(pkg: Option<&Package>, l: &Loaded, opts: &VerifyOpts, rep: &mut Report) -> R<(String, Hist)> {
     let digest = release_digest(&l.release).map_err(|m| Fail::new("S3", "-", m))?;
     rep.release_digest = Some(digest.clone());
-    if !opts.seal_only {
+    if let (false, Some(pkg)) = (opts.seal_only, pkg) {
         let book = load_book(pkg).map_err(|f| Fail::new("S3", f.piece, f.msg))?;
         if str_field(&book, "text_basis") != str_field(&l.release, "text_basis") {
             return Err(Fail::new("S3", "-", "release text_basis differs from book.json text_basis"));
@@ -496,7 +501,7 @@ pub fn verify(pkg: &Package, opts: &VerifyOpts) -> Report {
     }
     let r2 = rule_s2(&l, &mut rep);
     rep.push("S2", r2);
-    let hist = match rule_s3(pkg, &l, opts, &mut rep) {
+    let hist = match rule_s3(Some(pkg), &l, opts, &mut rep) {
         Ok((m, h)) => {
             rep.push("S3", Ok(m));
             Some(h)
@@ -539,4 +544,31 @@ fn no_salt_files(pkg: &Package) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// Check a release payload, its signature and a key history without a package (a proof bundle):
+/// shape, `release_digest`, ML-DSA-87 signature under the key history, revocation, pin.
+pub fn verify_release_only(release: &Value, sig_raw: &str, keyfile: &Value, opts: &VerifyOpts) -> Report {
+    let mut rep = Report::default();
+    let shaped = check_release_shape(release)
+        .and_then(|_| strict_sig_hex(sig_raw).map_err(|m| Fail::new("S0", "-", format!("release signature: {m}"))));
+    let sig_hex = match shaped {
+        Ok(s) => {
+            rep.push("S0", Ok("release payload shape and signature file correct".into()));
+            s
+        }
+        Err(f) => {
+            rep.push("S0", Err(f));
+            rep.not_run("S3", "S0 failed");
+            return rep;
+        }
+    };
+    let l = Loaded { manifest: Value::Null, release: release.clone(), sig_hex, keyfile: keyfile.clone() };
+    let o = VerifyOpts { seal_only: true, pin: opts.pin.clone(), key_history: opts.key_history.clone(), ..Default::default() };
+    match rule_s3(None, &l, &o, &mut rep) {
+        Ok((m, _)) => rep.push("S3", Ok(m)),
+        Err(f) => rep.push("S3", Err(f)),
+    }
+    rep.release_root = release["release_root"].as_str().map(String::from);
+    rep
 }

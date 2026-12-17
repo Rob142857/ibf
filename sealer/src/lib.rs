@@ -1,4 +1,5 @@
 //! ibf-seal: reference sealer and verifier for sealed IBF page-image book releases.
+pub mod bundle;
 pub mod canon;
 pub mod hist;
 pub mod ids;
