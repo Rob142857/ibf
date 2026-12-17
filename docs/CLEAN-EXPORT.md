@@ -28,6 +28,20 @@ Replace `in` and `out` with real names.
 | Video to WebM (UNTESTED) | `ffmpeg -i in -map 0:v:0 -map 0:a:0 -map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact -c:v libvpx-vp9 -c:a libopus out.webm` | check no `Tags`, `DateUTC`, `MuxingApp`, `WritingApp` remain (the walker will tell you). |
 | Table | Save as CSV or TSV UTF-8 without BOM, LF line endings; no formula cells | If a value must start with `-`, write it as a plain number or add a leading space. |
 
+## Images with Python Pillow (no ImageMagick needed; TESTED on synthetic files, 17 Dec)
+Pillow is often already installed. The idea: rebuild the picture from its pixels only, then save without any metadata. Tested with Pillow 12.x on a 64 x 48 test picture: the JPEG, PNG and WebP outputs PASS the class T image walkers, and a control JPEG carrying Exif, a comment and a camera tag FAILS ("JPEG marker 0xffe1 not on the allow-list"). Limits: a synthetic file, not a real phone photo; JPEG and WebP are re-encoded (lossy, a second generation); a phone photo with an embedded colour profile loses it (colours can shift slightly); animated or multi-frame images are not handled (the first frame only is kept in `convert`).
+```python
+from PIL import Image
+def clean(src, dst):
+    s = Image.open(src).convert("RGB")            # drops palettes, alpha and profiles
+    c = Image.new("RGB", s.size)
+    c.putdata(list(s.getdata()))                  # pixels only: no Exif, ICC, comment, XMP or thumbnail travels with it
+    if dst.endswith(".png"):  c.save(dst, optimize=True)                      # no pnginfo
+    if dst.endswith(".jpg"):  c.save(dst, quality=90, optimize=True, subsampling=2)   # no exif, icc or comment arguments
+    if dst.endswith(".webp"): c.save(dst, quality=90, method=4, exif=b"", xmp=b"")
+```
+Then run the checker on the package as below. A pass is "structure checked", not "anonymous" (see the top of this page).
+
 ## After the export
 1. Run the checker on the package: `node tools/ibf-check/ibf-check.mjs <package>`. A blob that FAILS says which rule; fix the file, not the checker.
 2. Do not hand-edit a file after exporting; export again from the original.
