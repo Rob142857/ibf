@@ -151,6 +151,9 @@ export function checkFiles(V, S) {
   for (const i of Object.keys(words)) pvis[i] = pvis[i.split("/").slice(0, 3).join("/")] ?? bvis;
   const anchorFloor = (anc) => Math.max(0, ...(anc || []).map((a) => RANKV[pvis[a] ?? pvis[a.split("/").slice(0, 3).join("/")] ?? bvis]));
   const layerVis = {};
+  // v0.3 applies B2 (and NFC) to every sealed string, layer values included. v0.2 does not, so here it is a NOTE (never a FAIL) that counts them.
+  let b2Values = 0, b2Example = "";
+  const scanB2 = (v, id) => { if (typeof v === "string") { if (/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(v) || v !== v.normalize("NFC")) { b2Values++; if (!b2Example) b2Example = id; } } else if (Array.isArray(v)) v.forEach((x) => scanB2(x, id)); else if (v && typeof v === "object") Object.values(v).forEach((x) => scanB2(x, id)); };
   for (const L of book.layers || []) {
     layerVis[L.name] = L.visibility;
     const lp = P(L.file);
@@ -159,12 +162,14 @@ export function checkFiles(V, S) {
     for (const r of readJsonl(lp)) {
       const er = val("layer-record", r);
       add("K6", !er.length, er.slice(0, 2).join("; "), r.id || "");
+      scanB2(r.value, r.id || ""); scanB2(r.sources, r.id || "");
       for (const a of r.anchors || []) if (!anchors.has(a)) add("K6", false, "anchor does not exist: " + a, r.id || "");
       if (r.layer !== L.name) add("K6", false, "record layer name differs from file layer", r.id || "");
       if ((RANKV[r.visibility ?? "private"] ?? 2) < RANKV[L.visibility]) add("K6", false, "record is more public than its layer (Y5)", r.id || "");
       if ((RANKV[r.visibility ?? "private"] ?? 2) < anchorFloor(r.anchors)) add("K6", false, "record is more public than the least public piece it is anchored on (Y9)", r.id || "");
     }
   }
+  if (b2Values) R.unshift({ rule: "K3", ok: true, what: "", piece: "", note: `${b2Values} layer value(s) hold a control character (a newline, for example) or are not NFC (first: ${b2Example}). v0.2 allows it; v0.3 sealing refuses it.` });
   // text_basis: a live correction's `before` must occur in the anchored line's text when the book is as-printed, its `after` when corrected
   const basis = book.text_basis;
   const key = basis === "as-printed" ? "before" : "after";
