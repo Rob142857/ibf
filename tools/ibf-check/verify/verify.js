@@ -39,8 +39,10 @@ goBundle.addEventListener("click", async () => {
     if (pin && !/^[0-9a-f]{96}$/.test(pin)) return fail(outBundle, "The key fingerprint must be 96 characters, 0-9 and a-f.");
     let hist = null; const hf = $("f-history").files[0];
     if (hf) hist = ibf.strictParse(await readBytes(hf, MAX_BUNDLE), { maxBytes: MAX_BUNDLE });
-    const cite = {}; const ce = $("c-edition").value.trim(), cp = $("c-prefix").value.trim(), cpc = $("c-piece").value.trim(), cd = $("c-digest").value.trim().toLowerCase();
-    if (ce) cite.edition_id = ce; if (cp) cite.prefix = cp; if (cpc) cite.piece = cpc; if (cd) cite.digest = cd;
+    const cite = {}; const pasted = $("c-cite").value.trim();
+    if (pasted) { const pc = ibf.parseCitation(pasted); if (!pc.ok) return fail(outBundle, "The citation is not valid: " + pc.why); if (pc.unsupported) return fail(outBundle, pc.unsupported); Object.assign(cite, pc.expect); }
+    const ce = $("c-edition").value.trim(), cp = $("c-prefix").value.trim(), cpc = $("c-piece").value.trim(), cd = $("c-digest").value.trim().toLowerCase();
+    if (ce && !cite.edition_id) cite.edition_id = ce; if (cp && !cite.prefix && !cite.range) cite.prefix = cp; if (cpc && !cite.piece) cite.piece = cpc; if (cd && !cite.digest) cite.digest = cd;
     const told = Object.keys(cite).length > 0;
     const r = ibf.checkBundle(bundle, pin || null, hist, told ? cite : null);
     const i = r.info || {};

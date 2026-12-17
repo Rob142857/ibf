@@ -9,4 +9,5 @@ import { checkFiles as _cf, memoryFiles as _mf } from "./rules.mjs";
 /** Check a package given as a Map/object of path -> bytes, with the schemas bundled in this package. */
 export const checkPackage = (files, schemas = SCHEMAS) => _cf(_mf(files), schemas);
 export const BUNDLED_SCHEMAS = SCHEMAS;
+export { parseCitation, citationCheck } from "./lib/citation.mjs";
 export const VERSION = "0.2.1-dev";

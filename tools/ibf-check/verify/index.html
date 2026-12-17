@@ -28,13 +28,14 @@
     <label>Or: the publisher's key history you got from a source you trust <input type="file" id="f-history" accept=".json,application/json"></label>
     <p class="hint">With neither, the best answer you can get is <b>SIGNER UNKNOWN</b>: the file is consistent, but we cannot tell who made it.</p>
   </details>
+  <label>Paste the citation you were given <input id="c-cite" autocomplete="off" spellcheck="false" placeholder="ibf:ani-1913-v2.r1/0016/t03"></label>
+  <p class="hint">A citation names one edition and one passage. If you paste one, a valid proof for a <em>different</em> page or edition is refused.</p>
   <details>
-    <summary>What were you told this proof is about? (optional, but recommended)</summary>
+    <summary>Or fill in the parts yourself (optional)</summary>
     <label>Edition id <input id="c-edition" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2.r1"></label>
     <label>Passage (page or section id) <input id="c-prefix" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2/0016"></label>
     <label>One piece id <input id="c-piece" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2/0016/t03"></label>
     <label>Start of the release digest (16 characters or more) <input id="c-digest" autocomplete="off" spellcheck="false"></label>
-    <p class="hint">If you fill these in, a valid proof for a <em>different</em> page or edition is refused.</p>
   </details>
   <button id="go-bundle" disabled>Check the proof</button>
   <div id="out-bundle" class="out" aria-live="polite"></div>
