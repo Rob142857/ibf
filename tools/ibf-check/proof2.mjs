@@ -67,15 +67,26 @@ export function checkProof2(p, ctx) {
     if (boundRoot(n, plain) !== ctx.releaseRoot) return fail("root does not match the signed release root");
     if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
     const sel = p.selector;
+    const LEAF = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[0-9]{4,6}$/;
+    const under = (pre, id) => id === pre || id.startsWith(pre + "/");
     if (sel?.prefix !== undefined) {
-      const under = (id) => id === sel.prefix || id.startsWith(sel.prefix + "/");
-      if (!pcs.every((x) => under(x.id))) return fail("a piece is outside the prefix");
-      if (p.before && under(p.before.piece.id)) return fail("before neighbour is inside the prefix");
-      if (p.after?.piece && under(p.after.piece.id)) return fail("after neighbour is inside the prefix");
+      if (!pcs.every((x) => under(sel.prefix, x.id))) return fail("a piece is outside the prefix");
+      if (p.before && under(sel.prefix, p.before.piece.id)) return fail("before neighbour is inside the prefix");
+      if (p.after?.piece && under(sel.prefix, p.after.piece.id)) return fail("after neighbour is inside the prefix");
     } else if (Array.isArray(sel?.range) && sel.range.length === 2) {
-      if (pcs[0].id !== sel.range[0] || pcs[pcs.length - 1].id !== sel.range[1]) return fail("run does not start and end at the named ids");
+      const [a, bb] = sel.range;
+      if (pcs[0].id !== a) return fail("run does not start at the selector's first id");
+      if (LEAF.test(bb)) { // F-06: a range ending at a leaf runs through the last line under it
+        if (!under(bb, pcs[pcs.length - 1].id)) return fail("range ends at a leaf: the run must end with that leaf or a line under it");
+        if (p.after?.piece && under(bb, p.after.piece.id)) return fail("range ends at a leaf but a piece under it follows (its lines were dropped)");
+      } else if (pcs[pcs.length - 1].id !== bb) return fail("run does not end at the selector's last id");
     } else return fail("selector missing");
-    return { result: partial ? "PARTIAL" : "PASS", why: "" };
+    // F-01: the citation is an input. Any field given must match.
+    const ex = ctx.expect || {};
+    if (ex.prefix !== undefined && sel.prefix !== ex.prefix) return fail("the proof's selector is not the cited prefix: a proof for another passage");
+    if (ex.range !== undefined && !(Array.isArray(sel.range) && sel.range[0] === ex.range[0] && sel.range[1] === ex.range[1])) return fail("the proof's selector is not the cited range: a proof for another passage");
+    if (ex.piece !== undefined && !pcs.some((x) => x.id === ex.piece)) return fail("the cited piece is not in the proved run");
+    return { result: partial ? "PARTIAL" : "PASS", why: "", note: "complete only if the release manifest is sorted by id (order NOT audited by a proof alone)" };
   } catch (e) {
     return fail(e.message);
   }
@@ -116,7 +127,7 @@ export function historyError(pk) {
 }
 
 /** checkBundle(bundle, pin, trustedHistory): trustedHistory is a publisher-key.json you got from a channel you trust (or null). */
-export function checkBundle(b, pin, trusted = null) {
+export function checkBundle(b, pin, trusted = null, expect = null) {
   const fail = (why) => ({ result: "FAIL", why });
   try {
     if (!b || b.format !== "ibf-bundle/1") return fail("bundle format wrong");
@@ -134,15 +145,28 @@ export function checkBundle(b, pin, trusted = null) {
     }
     if (typeof b.release_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.release_sig)) return fail("release_sig is not 9254 lowercase hex");
     const digest = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_RELEASE_v1"), Buffer.from(jcsStr(rel), "utf8")])).digest();
-    const asserted = rel.rights_claim?.asserted_at;
+    const asserted = rel.rights_claim?.asserted_at; const digestHex = digest.toString("hex");
     const signer = eff.keys.find((k) => mlVerify(k, "ibf-release-v1", digest, b.release_sig.trim()));
     if (!signer) return fail("signature does not verify under any key in the history");
     if (signer.revocation && asserted >= signer.revocation.revoked_at) return fail("signing key was revoked at or before asserted_at");
+    // F-04: a key signs only inside its window [valid_from, next key's valid_from)
+    const idx = eff.keys.indexOf(signer);
+    if (asserted < signer.valid_from) return fail("release asserted before the signing key's valid_from");
+    if (eff.keys[idx + 1] && asserted >= eff.keys[idx + 1].valid_from) return fail("signing key was rotated out before asserted_at");
+    const ex = expect || {};
+    if (ex.digest !== undefined) { if (!/^[0-9a-f]{16,96}$/.test(ex.digest) || !digestHex.startsWith(ex.digest)) return fail("cited release digest does not match the signed release"); }
+    if (ex.edition_id !== undefined) {
+      const ed = b.edition;
+      if (!ed || ed.format !== "ibf-edition/1" || ed.edition_id !== ex.edition_id) return fail("cited edition: the bundle holds no matching signed edition record");
+      if (ed.sealed_release !== rel.release_root || ed.release_digest !== digestHex) return fail("edition record does not name this release");
+      const eh = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_EDITION_v1"), Buffer.from(jcsStr(ed), "utf8")])).digest();
+      if (typeof b.edition_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.edition_sig) || !eff.keys.some((k) => mlVerify(k, "ibf-edition-v1", eh, b.edition_sig.trim()))) return fail("edition record signature does not verify");
+    }
     const hasPin = pin !== null && pin !== undefined;
     if (hasPin) {
       if (trusted ? !trusted.keys.some((k) => k.fingerprint === pin) : pin !== signer.fingerprint) return fail(trusted ? "pin is not a key in the trusted history" : "pin is not the key that signed the release");
     }
-    const ctx = { releaseRoot: rel.release_root, collection: rel.collection, release: rel.release };
+    const ctx = { releaseRoot: rel.release_root, collection: rel.collection, release: rel.release, expect: { prefix: ex.prefix, range: ex.range, piece: ex.piece } };
     const pr = b.proof?.format === "ibf-proof/2" ? checkProof2(b.proof, ctx) : b.proof?.format === "ibf-proof/1" ? checkProof1(b.proof, ctx) : fail("proof format");
     if (pr.result === "FAIL") return pr;
     if (!hasPin && !trusted) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin, no trusted history)" };
@@ -160,6 +184,7 @@ export function checkProof1(p, ctx) {
     const n = p.leaf_count, i = p.leaf_index;
     const leaf = p.piece ? pieceHash(p.piece) : undefined;
     if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
+    if (ctx.expect?.piece !== undefined && p.piece_id !== ctx.expect.piece) return fail("the proof is for another piece than the cited one");
     if (p.h !== leaf || p.piece_id !== p.piece?.id) return fail("h or piece_id does not match the piece");
     const path = p.siblings;
     if (!Number.isSafeInteger(n) || n < 1 || !Number.isSafeInteger(i) || i < 0 || i >= n || !HEX96.test(leaf ?? "") || !Array.isArray(path)) return fail("proof/1 shape");

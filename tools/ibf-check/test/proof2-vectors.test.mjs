@@ -24,7 +24,8 @@ if (!skip) {
   const v = JSON.parse(readFileSync(VEC, "utf8"));
   for (const s of v.sets) for (const c of s.bundles) {
     test(`bundle [${s.label}] ${c.name}`, () => {
-      const r = checkBundle(c.bundle, c.pin, c.key_history ?? null);
+      const cite = c.cite ? { prefix: c.cite.expect_prefix, range: c.cite.expect_range, piece: c.cite.expect_piece, edition_id: c.cite.expect_edition, digest: c.cite.expect_digest } : null;
+      const r = checkBundle(c.bundle, c.pin, c.key_history ?? null, cite);
       assert.equal(r.result, c.expect, r.why);
     });
   }
