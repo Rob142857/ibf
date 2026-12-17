@@ -91,7 +91,7 @@ schema('layer-record', 'IBF layer record', {
  'required': ['id', 'layer', 'kind', 'anchors', 'value', 'how_sure', 'made_by', 'checked_by', 'sources', 'licence', 'visibility', 'release', 'status'],
  'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*/[A-Za-z0-9._:-]+$', 'description': '<layer>/<local id>; the local id may contain a colon (for example cor:a-m0001)'},
    'layer': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]*$'},
-   'kind': {'enum': ['modern-name', 'correction', 'entity-mention', 'note', 'translation', 'transliteration', 'gloss', 'verse-unit', 'commentary-link', 'other']},
+   'kind': {'enum': ['modern-name', 'correction', 'entity-mention', 'note', 'translation', 'transliteration', 'gloss', 'verse-unit', 'commentary-link', 'section', 'other']},
    'anchors': {'type': 'array', 'minItems': 1, 'items': R('anchor_id')},
    'value': {'type': 'object', 'description': 'Kind-specific payload, e.g. {"printed":"Sesheta","modern":"Seshat"}.'},
    'how_sure': R('how_sure'), 'made_by': R('made_by'), 'checked_by': R('checked_by'),
