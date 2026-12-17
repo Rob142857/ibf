@@ -27,7 +27,7 @@ CT3 `check` is the first 10 hex characters of `SHA3-384("IBF_CITE_v1" || <the ci
 CT4 A reader MUST accept a citation with no check. A resolver MUST refuse a wrong check.
 CT5 `cite.template` (v0.2) keeps working for human text; a surface SHOULD add the `ibf:` string beside it.
 CT6 **Resolver (what a verification site such as publish.maatara.io does with a citation).** It (1) parses it, (2) finds the edition, its signed release and the publisher key history, (3) returns the named pieces, (4) returns a proof: `ibf-proof/1` for one piece, `ibf-proof/2` for a run, or the `ibf-bundle/1` that holds it, (5) reports the result as NOT PROVEN unless the person gave a key they trust (SEALING section 9; rule X8), (6) says if a later edition exists ("superseded by r2") without calling the old one invalid, (7) says plainly when a piece is `withdrawn`. It MUST NOT report "verified" on a hash match alone.
-CT8 (red-team F-01) A checker MUST take the citation as input and FAIL unless the proof's selector and the signed `edition_id` match it (full text: v0.3 draft section 12, RT-CT8).
+CT8 (red-team F-01, built in the sealer, commit 7d4e3b6) A checker MUST take the citation as input and FAIL a valid proof for another passage, edition or digest: reference options `--expect-prefix`, `--expect-range`, `--expect-piece`, `--expect-edition`, `--expect-digest`; the bundle carries the signed edition record (`edition`, `edition_sig`) so the edition id can be compared (full text: v0.3 draft section 12, RT-CT8).
 CT7 Old editions MUST stay resolvable. Their release payload, signature and key history are kept for as long as anything cites them.
 
 ## B. MCP tool shapes (S5, written down)

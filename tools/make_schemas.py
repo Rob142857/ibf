@@ -188,7 +188,7 @@ schema('ibf-history', 'IBF release history (ibf-history/1; DRAFT v0.3)', {
  'properties': {'format': {'const': 'ibf-history/1'}, 'collection': R('collection_id'),
    'entries': {'type': 'array', 'minItems': 1, 'items': {'type': 'object', 'additionalProperties': False, 'required': ['release_number', 'edition_id', 'release_root'],
       'properties': {'release_number': {'type': 'integer', 'minimum': 1, 'maximum': 9999}, 'edition_id': R('edition_id'), 'release_root': R('hex96'),
-                     'release_digest': {'type': 'string', 'pattern': '^[0-9a-f]{96}$', 'description': 'Present in entries 1..N-1, absent in the last entry (circular otherwise, ED7).'}}}}}},
+                     'release_digest': {'type': 'string', 'pattern': '^[0-9a-f]{96}$', 'description': 'Present in entries 1..N-1, absent in the last entry (circular otherwise, ED7).'}, 'seal_version': {'enum': [1, 2], 'description': 'Seal format of that release (a /1 release appears in a /2 history).'}}}}}},
  ['collection_id', 'edition_id', 'hex96'])
 schema('ibf-changes', 'IBF change list between editions (ibf-changes/1; DRAFT v0.3)', {
  'type': 'object', 'additionalProperties': False, 'required': ['format', 'edition_id', 'from_edition_id', 'from_release_root', 'added', 'removed', 'withdrawn', 'changed'],

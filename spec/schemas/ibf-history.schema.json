@@ -59,6 +59,13 @@
       "type": "string",
       "pattern": "^[0-9a-f]{96}$",
       "description": "Present in entries 1..N-1, absent in the last entry (circular otherwise, ED7)."
+     },
+     "seal_version": {
+      "enum": [
+       1,
+       2
+      ],
+      "description": "Seal format of that release (a /1 release appears in a /2 history)."
      }
     }
    }
