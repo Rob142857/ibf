@@ -27,6 +27,7 @@ CT3 `check` is the first 10 hex characters of `SHA3-384("IBF_CITE_v1" || <the ci
 CT4 A reader MUST accept a citation with no check. A resolver MUST refuse a wrong check.
 CT5 `cite.template` (v0.2) keeps working for human text; a surface SHOULD add the `ibf:` string beside it.
 CT6 **Resolver (what a verification site such as publish.maatara.io does with a citation).** It (1) parses it, (2) finds the edition, its signed release and the publisher key history, (3) returns the named pieces, (4) returns a proof: `ibf-proof/1` for one piece, `ibf-proof/2` for a run, or the `ibf-bundle/1` that holds it, (5) reports the result as NOT PROVEN unless the person gave a key they trust (SEALING section 9; rule X8), (6) says if a later edition exists ("superseded by r2") without calling the old one invalid, (7) says plainly when a piece is `withdrawn`. It MUST NOT report "verified" on a hash match alone.
+CT8 (red-team F-01) A checker MUST take the citation as input and FAIL unless the proof's selector and the signed `edition_id` match it (full text: v0.3 draft section 12, RT-CT8).
 CT7 Old editions MUST stay resolvable. Their release payload, signature and key history are kept for as long as anything cites them.
 
 ## B. MCP tool shapes (S5, written down)
@@ -53,7 +54,7 @@ Common rules: every tool is read-only (S2). Every string that came from a publis
 ```
 {"format":"ibf-cids/1","collection":"…","release":"…","hash":"sha3-384","codec":"raw",
  "entries":[{"id":"<piece id>","of":"jcs-piece"|"file","cid":"b…"}],
- "folder_cid":""}       // set only if the public export was added to an IPFS node; "" otherwise
+ }                       // NO folder_cid here: it is circular; the folder CID goes in a detached signed ipfs/pin-record.json (v0.3 RT-F08)
 ```
 Only PUBLIC pieces and files are listed (K11). The sidecar is not in the seal until v0.3 (so it is "asserted by the publisher" like layers); anyone can recompute every entry from the package.
 **C4 Two kinds of CID, and what is tested.** A raw CID over a whole file is a valid content id for matching, whatever the size. A file added to an IPFS node with default settings is cut into blocks and gets a different, tree-shaped CID (`ipfs add`). The first is what the sidecar lists; the second is what a pin service stores. **Which settings give a `sha3-384` tree CID in a real node is NOT tested yet.**
@@ -63,7 +64,7 @@ Only PUBLIC pieces and files are listed (K11). The sidecar is not in the seal un
 **What this proves:** the CID bytes are well formed by construction and the encoder matches a published vector. **What it does not prove:** that an IPFS node or gateway accepts a sha3-384 CID, adds a file with that hash, or serves it. That needs a real node, run locally with no public network (no downloads yet: it needs Rob's own yes for the filename, source and size).
 **C6 Pinning rules.**
 1. Pin only what a public export holds (K11 clean) and only text or files we may publish for good. Never pin: private or plan images, gated pieces or commitments, non-public layers, vectors, word boxes with private anchors, key files, salts, `seal.new/`.
-2. IPFS pins are public and cannot be taken back. Pinning is therefore a publication and needs the owner's own yes each time (here: Rob's).
+2. IPFS pins are public and cannot be taken back. Pinning is therefore a publication and needs a recorded decision by the rights holder named in `rights_claim.claimant` each time.
 3. Pin the `seal/` folder and the public export as one folder; record its root CID in `folder_cid`. Pin on the publisher's own node plus one other place so one outage is not a loss.
 4. A pin never replaces the seal. The CID says "same bytes"; the signature says "the publisher stands behind these bytes".
 
@@ -99,10 +100,10 @@ R7 A hidden neighbour (a gated entry, or a public piece whose id is withheld) is
 ```
 B1 The bundle holds no package, so a checker needs no network and no folder. The proof's `release_root` MUST equal the payload's, and a checker MUST check it (the reference sealer does, with a mutation test vector).
 B2 A checker verifies the release signature under the key history, then the proof against the signed root (rules S3, D). The bundle proves nothing about WHO the publisher is: the answer is **NOT PROVEN** (exit 3) unless the checker is given `--pin <fingerprint>` or a `--key-history` from a source it trusts (SEALING section 9).
-B3 A bundle is small: the proof plus the payload plus the key file plus the signature (about 15 to 20 KB for a one-piece run (the signature is 9.3 KB and the public key 5.2 KB in hex); a page run also carries its pieces, so usually under 120 KB) so it can sit in a URL fragment target, an email, or a QR code.
+B3 A bundle is small: the proof plus the payload plus the key file plus the signature (about 15 to 20 KB for a one-piece run (the signature is 9.3 KB and the public key 5.2 KB in hex); a page run also carries its pieces, so usually under 120 KB) so it can travel as one small file or an email attachment (it is too big for one QR code, which holds about 3 KB).
 
 ## E2. Reader rule: the ISBN on the title screen (RD)
-RD1 A reader of a sealed edition that has an ISBN SHOULD show that ISBN on its title screen (the first display page). The ISBN comes from the signed edition record (X5); the seal only records it and checks its digit, it does not make a reader show it. A reader MUST NOT show an ISBN for a live site or an unsealed draft (X5). Source for the title-screen practice: ISBN Users' Manual section 13, as cited by Vesta and Maia; **not checked by me against the manual**.
+RD1 A reader of a sealed edition that has an ISBN MUST show that ISBN (with the edition id and form) on its title screen (red-team A3) (the first display page). The ISBN comes from the signed edition record (X5); the seal only records it and checks its digit, it does not make a reader show it. A reader MUST NOT show an ISBN for a live site or an unsealed draft (X5). Source for the title-screen practice: ISBN Users' Manual section 13, as cited by Vesta and Maia; **not checked by me against the manual**.
 Plain sentence for docs and reports: "A reader of this edition should show your ISBN on its title screen; the seal records the ISBN in the signed edition record but cannot make a reader display it."
 
 ## F. Not in this addendum
