@@ -47,3 +47,15 @@ if (existsSync(RV)) {
     assert.ok(n > 0);
   });
 }
+
+// H3: a piece in a proof has exactly the sealed fields; text is NFC and has no banned character
+import { pieceShapeError } from "../proof2.mjs";
+test("H3 exact fields and B2 text", () => {
+  assert.equal(pieceShapeError({ id: "c/0001/t01", kind: "line", zone: "t", text: "hello" }), "");
+  assert.notEqual(pieceShapeError({ id: "c/0001/t01", kind: "line", zone: "t", text: "hello", extra: 1 }), "");
+  assert.notEqual(pieceShapeError({ id: "c/0001/t01", kind: "line", zone: "t", text: "a​b" }), "");
+  assert.notEqual(pieceShapeError({ id: "c/0001/t01", kind: "line", zone: "t", text: "é" }), "");
+  assert.equal(pieceShapeError({ id: "c/0001/t01", kind: "line", zone: "t", text: "a‌b" }), "");
+  assert.equal(pieceShapeError({ id: "c/0001", kind: "leaf", printed_page: "1" }), "");
+  assert.notEqual(pieceShapeError({ id: "c/0001", kind: "leaf", printed_page: "1", image: { bytes: 1 } }), "");
+});

@@ -10,6 +10,24 @@ const jcsStr = (o) => {
   if (o && typeof o === "object") return "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + jcsStr(o[k])).join(",") + "}";
   return JSON.stringify(o);
 };
+const B2 = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
+const keysIs = (o, ks) => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).sort().join(",") === [...ks].sort().join(",");
+/** H3: a piece inside a proof has EXACTLY the sealed fields; text is NFC and free of B2 characters. Returns "" or the reason. */
+export function pieceShapeError(x) {
+  if (!x || typeof x !== "object") return "piece is not an object";
+  if (x.kind === "line") {
+    if (!keysIs(x, ["id", "kind", "zone", "text"])) return "line piece has fields other than id, kind, zone, text";
+    if (typeof x.text !== "string" || typeof x.zone !== "string" || typeof x.id !== "string") return "line piece field types";
+    if (x.text !== x.text.normalize("NFC") || B2.test(x.text)) return "line text is not NFC or holds a banned character (B2)";
+    return "";
+  }
+  if (x.kind === "leaf") {
+    if (keysIs(x, ["id", "kind", "printed_page"])) return typeof x.printed_page === "string" ? "" : "printed_page type";
+    if (!keysIs(x, ["id", "kind", "printed_page", "image"]) || !keysIs(x.image, ["bytes", "media_type", "sha3_384", "source_sha256"])) return "leaf piece has fields other than the sealed ones";
+    return "";
+  }
+  return "piece kind is not line or leaf";
+}
 const HEX96 = /^[0-9a-f]{96}$/;
 export const rebuildRoot = (n, lo, known, support) => rebuild(n, lo, known, support);
 export const pieceHash = (piece) => H("IBF_PIECE_v1" + jcsStr(piece));
@@ -51,6 +69,9 @@ export function checkProof2(p, ctx) {
     if (p.after == null ? end !== n : end === n) return fail("after must be null exactly when the run ends at the last leaf");
     if (p.before && !p.before.piece) return fail("before must be a written piece");
     if (!Array.isArray(p.support) || !p.support.every((x) => HEX96.test(x))) return fail("support must be 96-hex hashes");
+    for (const x of [p.before?.piece, ...pcs, p.after?.piece]) if (x !== undefined) { const e = pieceShapeError(x); if (e) return fail(e); }
+    if (p.before && !keysIs(p.before, ["piece"])) return fail("before has fields other than piece");
+    if (p.after && !p.after.hidden && !keysIs(p.after, ["piece"])) return fail("after has fields other than piece");
     const known = [], ids = [];
     if (p.before) { known.push(pieceHash(p.before.piece)); ids.push(p.before.piece.id); }
     for (const x of pcs) { known.push(pieceHash(x)); ids.push(x.id); }
@@ -155,12 +176,17 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
     if (eff.keys[idx + 1] && asserted >= eff.keys[idx + 1].valid_from) return fail("signing key was rotated out before asserted_at");
     const ex = expect || {};
     if (ex.digest !== undefined) { if (!/^[0-9a-f]{16,96}$/.test(ex.digest) || !digestHex.startsWith(ex.digest)) return fail("cited release digest does not match the signed release"); }
-    if (ex.edition_id !== undefined) {
+    if (ex.edition_id !== undefined && !b.edition) return fail("cited edition: the bundle holds no signed edition record");
+    if (b.edition !== undefined) {
       const ed = b.edition;
-      if (!ed || ed.format !== "ibf-edition/1" || ed.edition_id !== ex.edition_id) return fail("cited edition: the bundle holds no matching signed edition record");
+      if (!ed || ed.format !== "ibf-edition/1") return fail("edition record shape");
+      if (ex.edition_id !== undefined && ed.edition_id !== ex.edition_id) return fail("cited edition is not the bundle's edition");
       if (ed.sealed_release !== rel.release_root || ed.release_digest !== digestHex) return fail("edition record does not name this release");
       const eh = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_EDITION_v1"), Buffer.from(jcsStr(ed), "utf8")])).digest();
-      if (typeof b.edition_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.edition_sig) || !eff.keys.some((k) => mlVerify(k, "ibf-edition-v1", eh, b.edition_sig.trim()))) return fail("edition record signature does not verify");
+      if (typeof b.edition_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.edition_sig)) return fail("edition_sig missing or not 9254 hex");
+      const es = eff.keys.find((k) => mlVerify(k, "ibf-edition-v1", eh, b.edition_sig.trim()));
+      if (!es) return fail("edition record signature does not verify");
+      if (es.revocation && asserted >= es.revocation.revoked_at) return fail("edition signing key was revoked at or before asserted_at");
     }
     const hasPin = pin !== null && pin !== undefined;
     if (hasPin) {
@@ -186,6 +212,7 @@ export function checkProof1(p, ctx) {
     if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
     if (ctx.expect?.piece !== undefined && p.piece_id !== ctx.expect.piece) return fail("the proof is for another piece than the cited one");
     if (p.h !== leaf || p.piece_id !== p.piece?.id) return fail("h or piece_id does not match the piece");
+    { const e = pieceShapeError(p.piece); if (e) return fail(e); }
     const path = p.siblings;
     if (!Number.isSafeInteger(n) || n < 1 || !Number.isSafeInteger(i) || i < 0 || i >= n || !HEX96.test(leaf ?? "") || !Array.isArray(path)) return fail("proof/1 shape");
     let r = leafHash(leaf), f = i, s = n - 1;
