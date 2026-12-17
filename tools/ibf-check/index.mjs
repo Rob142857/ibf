@@ -2,4 +2,11 @@
 export { checkProof1, checkProof2, checkBundle, historyError, pieceShapeError, pieceHash, boundRoot } from "./proof2.mjs";
 export { checkMedia, supportedTypes, classesImplemented, CLASS_OF } from "./media.mjs";
 export { strictParse, StrictJsonError } from "./strictjson.mjs";
+export { checkFiles, memoryFiles, summary, report, validate } from "./rules.mjs";
+export { readZip, ZipError } from "./lib/zip.mjs";
+import SCHEMAS from "./schemas.generated.mjs";
+import { checkFiles as _cf, memoryFiles as _mf } from "./rules.mjs";
+/** Check a package given as a Map/object of path -> bytes, with the schemas bundled in this package. */
+export const checkPackage = (files, schemas = SCHEMAS) => _cf(_mf(files), schemas);
+export const BUNDLED_SCHEMAS = SCHEMAS;
 export const VERSION = "0.2.1-dev";
