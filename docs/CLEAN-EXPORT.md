@@ -29,7 +29,7 @@ Replace `in` and `out` with real names.
 | Table | Save as CSV or TSV UTF-8 without BOM, LF line endings; no formula cells | If a value must start with `-`, write it as a plain number or add a leading space. |
 
 ## Images with Python Pillow (no ImageMagick needed; TESTED on synthetic files, 17 Dec)
-Pillow is often already installed. The idea: rebuild the picture from its pixels only, then save without any metadata. Tested with Pillow 12.x on a 64 x 48 test picture: the JPEG, PNG and WebP outputs PASS the class T image walkers, and a control JPEG carrying Exif, a comment and a camera tag FAILS ("JPEG marker 0xffe1 not on the allow-list"). Limits: a synthetic file, not a real phone photo; JPEG and WebP are re-encoded (lossy, a second generation); a phone photo with an embedded colour profile loses it (colours can shift slightly); animated or multi-frame images are not handled (the first frame only is kept in `convert`).
+Pillow is often already installed. The idea: rebuild the picture from its pixels only, then save without any metadata. Tested with Pillow 13.0.0 on a 64 x 48 test picture: the JPEG, PNG and WebP outputs PASS the class T image walkers, and a control JPEG carrying Exif, a comment and a camera tag FAILS ("JPEG marker 0xffe1 not on the allow-list"). Limits: a synthetic file, not a real phone photo; JPEG and WebP are re-encoded (lossy, a second generation); a phone photo with an embedded colour profile loses it (colours can shift slightly); animated or multi-frame images are not handled (the first frame only is kept in `convert`).
 ```python
 from PIL import Image
 def clean(src, dst):
