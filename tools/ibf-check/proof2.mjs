@@ -11,6 +11,7 @@ const jcsStr = (o) => {
   return JSON.stringify(o);
 };
 const HEX96 = /^[0-9a-f]{96}$/;
+export const rebuildRoot = (n, lo, known, support) => rebuild(n, lo, known, support);
 export const pieceHash = (piece) => H("IBF_PIECE_v1" + jcsStr(piece));
 const leafHash = (x) => H("IBF_LEAF_v2" + x);
 const nodeHash = (x, y) => H("IBF_NODE_v2" + x + y);
@@ -129,6 +130,7 @@ export function checkProof1(p, ctx) {
     if (p.collection !== ctx.collection || p.release !== ctx.release) return fail("collection or release is not the verified one");
     const n = p.leaf_count, i = p.leaf_index;
     const leaf = p.piece ? pieceHash(p.piece) : undefined;
+    if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
     if (p.h !== leaf || p.piece_id !== p.piece?.id) return fail("h or piece_id does not match the piece");
     const path = p.siblings;
     if (!Number.isSafeInteger(n) || n < 1 || !Number.isSafeInteger(i) || i < 0 || i >= n || !HEX96.test(leaf ?? "") || !Array.isArray(path)) return fail("proof/1 shape");

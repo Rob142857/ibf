@@ -29,3 +29,20 @@ if (!skip) {
     });
   }
 }
+
+// Pure tree arithmetic (sealer/vectors/ibf-range-vectors-v1.json): known leaves are SHA3-384("ibf-test-leaf-" + i) for lo..hi.
+import { createHash } from "node:crypto";
+import { rebuildRoot, boundRoot } from "../proof2.mjs";
+const RV = join(ROOT, "sealer/vectors/ibf-range-vectors-v1.json");
+if (existsSync(RV)) {
+  const rv = JSON.parse(readFileSync(RV, "utf8"));
+  test("range vectors: every run rebuilds the stated root", () => {
+    let n = 0;
+    for (const c of rv.cases) for (const r of c.runs) {
+      const known = []; for (let i = r.lo; i <= r.hi; i++) known.push(createHash("sha3-384").update("ibf-test-leaf-" + i).digest("hex"));
+      assert.equal(boundRoot(c.n, rebuildRoot(c.n, r.lo, known, r.support)), c.release_root, `n=${c.n} run ${r.lo}..${r.hi}`);
+      n++;
+    }
+    assert.ok(n > 0);
+  });
+}
