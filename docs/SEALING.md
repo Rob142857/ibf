@@ -2,7 +2,7 @@
 
 Status: DRAFT, 16 Dec 2026 (fix round after review). Reference implementation: the `ibf-seal` crate in this repository. Test vectors: `vectors/ibf-seal-vectors-v2.json`. Everything below can be built from this text and checked against those vectors.
 
-publish.maatara.io is a hosted option: registry, verify API and tools; you sign on your own device; we never hold a signing key.
+A hosted option is planned. Today you seal and sign on your own device with the tool in this repository; no one else ever holds your signing key.
 
 ## 1. What a seal says, and what it does not
 
