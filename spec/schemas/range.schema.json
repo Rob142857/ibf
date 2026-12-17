@@ -1,0 +1,60 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/range.schema.json",
+ "title": "IBF range piece: chapter, section, hymn, plate (DRAFT v0.3, section 5)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "piece_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3})?$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "kind",
+  "label",
+  "type",
+  "first",
+  "last",
+  "parent"
+ ],
+ "properties": {
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~range/[a-z0-9][a-z0-9:._/-]{0,95}$"
+  },
+  "kind": {
+   "const": "range"
+  },
+  "label": {
+   "type": "string",
+   "minLength": 1
+  },
+  "type": {
+   "enum": [
+    "chapter",
+    "section",
+    "hymn",
+    "plate",
+    "volume",
+    "other"
+   ]
+  },
+  "first": {
+   "$ref": "#/$defs/piece_id"
+  },
+  "last": {
+   "$ref": "#/$defs/piece_id"
+  },
+  "parent": {
+   "type": "string"
+  }
+ }
+}

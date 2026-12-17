@@ -1,0 +1,211 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/provenance.schema.json",
+ "title": "IBF provenance record (DRAFT v0.3, section 3)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "anchor_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3}(/w[0-9]{2,4})?)?$"
+  },
+  "piece_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3})?$"
+  },
+  "aux_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~(book|entity|layer|prov|range|file|blob)/[a-z0-9][a-z0-9:._/-]{0,95}$",
+   "description": "Non-page piece id; the ~ sorts after every page id (PV1)."
+  },
+  "piece_id_v2": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/piece_id"
+    },
+    {
+     "$ref": "#/$defs/aux_id"
+    }
+   ]
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  },
+  "hex96_or_empty": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "iso_time": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?Z$",
+   "description": "RFC 3339 UTC, ends with Z (real date and time ranges)"
+  },
+  "how_sure": {
+   "type": "string",
+   "enum": [
+    "consensus",
+    "plausible",
+    "speculative"
+   ]
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "anchors",
+  "source",
+  "steps",
+  "changes",
+  "how_sure",
+  "visibility",
+  "status"
+ ],
+ "properties": {
+  "id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~prov/[a-z0-9][a-z0-9:._/-]{0,95}$"
+  },
+  "anchors": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/$defs/anchor_id"
+   }
+  },
+  "source": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "ref"
+   ],
+   "properties": {
+    "ref": {
+     "type": "string"
+    },
+    "page": {
+     "type": "string"
+    },
+    "scan_sha256": {
+     "type": "string",
+     "pattern": "^([0-9a-f]{64})?$"
+    }
+   }
+  },
+  "steps": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "time",
+     "action",
+     "actor"
+    ],
+    "properties": {
+     "time": {
+      "$ref": "#/$defs/iso_time"
+     },
+     "action": {
+      "enum": [
+       "scan",
+       "ocr",
+       "typed",
+       "proofread",
+       "correct",
+       "translate",
+       "import",
+       "check",
+       "seal"
+      ]
+     },
+     "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "kind",
+       "name"
+      ],
+      "properties": {
+       "kind": {
+        "enum": [
+         "human",
+         "machine",
+         "ai"
+        ]
+       },
+       "name": {
+        "type": "string"
+       },
+       "tool": {
+        "type": "string"
+       },
+       "tool_version": {
+        "type": "string"
+       }
+      }
+     },
+     "recipe": {
+      "type": "string"
+     },
+     "input_hash": {
+      "$ref": "#/$defs/hex96_or_empty"
+     },
+     "output_hash": {
+      "$ref": "#/$defs/hex96_or_empty"
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "changes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "anchor",
+     "after_h"
+    ],
+    "properties": {
+     "anchor": {
+      "$ref": "#/$defs/piece_id_v2"
+     },
+     "before_h": {
+      "$ref": "#/$defs/hex96_or_empty"
+     },
+     "after_h": {
+      "$ref": "#/$defs/hex96"
+     }
+    }
+   }
+  },
+  "how_sure": {
+   "$ref": "#/$defs/how_sure"
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "status": {
+   "enum": [
+    "live",
+    "withdrawn"
+   ]
+  }
+ }
+}

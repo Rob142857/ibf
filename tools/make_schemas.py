@@ -162,4 +162,62 @@ schema('ibf-edition', 'IBF edition record (ibf-edition/1; sealing formats v1)', 
    'isbn': {'type': 'string', 'pattern': '^(97[89][0-9]{10})?$'}, 'publisher': S},
   'if': {'properties': {'isbn': {'minLength': 1}}, 'required': ['isbn']}, 'then': {'properties': {'sealed_release': {'minLength': 96}}}},
  ['collection_id', 'edition_id'])
+
+# ---- v0.3 DRAFT schemas (spec/IBF-v0.3-DRAFT.md); not used by the v0.2 checkers ----
+D['aux_id'] = {'type': 'string', 'pattern': '^' + COLL + r'/~(book|entity|layer|prov|range|file|blob)/[a-z0-9][a-z0-9:._/-]{0,95}$', 'description': 'Non-page piece id; the ~ sorts after every page id (PV1).'}
+D['piece_id_v2'] = {'anyOf': [{'$ref': '#/$defs/piece_id'}, {'$ref': '#/$defs/aux_id'}]}
+D['hex96_or_empty'] = {'type': 'string', 'pattern': '^([0-9a-f]{96})?$'}
+schema('seal-manifest-2', 'IBF seal manifest (ibf-manifest/2; DRAFT v0.3)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['format', 'collection', 'release', 'count', 'public', 'gated'],
+ 'properties': {'format': {'const': 'ibf-manifest/2'}, 'collection': R('collection_id'), 'release': R('release_tag'), 'count': {'type': 'integer', 'minimum': 0},
+   'public': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['id', 'h'], 'properties': {'id': R('piece_id_v2'), 'h': R('hex96')}}},
+   'gated': {'type': 'array', 'items': R('hex96')}}}, ['collection_id', 'release_tag', 'piece_id', 'aux_id', 'piece_id_v2', 'hex96'])
+schema('seal-release-2', 'IBF release payload (ibf-release/2; DRAFT v0.3)', {
+ 'type': 'object', 'additionalProperties': False,
+ 'required': ['format', 'publisher', 'collection', 'release', 'edition_id', 'release_number', 'count', 'public_count', 'release_root', 'manifest_hash', 'prev_release_root', 'history_hash', 'changes_hash', 'key_id', 'profile', 'sig_alg', 'text_basis', 'embeddings_manifest_hash', 'rights_claim'],
+ 'properties': {'format': {'const': 'ibf-release/2'}, 'publisher': S, 'collection': R('collection_id'), 'release': R('release_tag'), 'edition_id': R('edition_id'),
+   'release_number': {'type': 'integer', 'minimum': 1, 'maximum': 9999}, 'count': {'type': 'integer', 'minimum': 0, 'maximum': 9007199254740991}, 'public_count': {'type': 'integer', 'minimum': 0, 'maximum': 9007199254740991, 'description': 'Number of public Merkle leaves of ALL kinds, sorted first (ED5); must be <= count.'},
+   'release_root': R('hex96'), 'manifest_hash': R('hex96'), 'prev_release_root': R('hex96_or_empty'), 'history_hash': R('hex96'), 'changes_hash': R('hex96_or_empty'),
+   'key_id': R('hex96'), 'profile': {'enum': ['page-image-book/1', 'text-book/1']}, 'sig_alg': {'const': 'ML-DSA-87'}, 'text_basis': {'enum': ['as-printed', 'corrected']},
+   'embeddings_manifest_hash': R('hex96_or_empty'),
+   'rights_claim': {'type': 'object', 'additionalProperties': False, 'required': ['claimant', 'basis', 'asserted_at'], 'properties': {'claimant': S, 'basis': S, 'asserted_at': R('iso_time')}}},
+ 'allOf': [{'if': {'properties': {'release_number': {'const': 1}}, 'required': ['release_number']}, 'then': {'properties': {'prev_release_root': {'const': ''}, 'changes_hash': {'const': ''}}}, 'else': {'properties': {'prev_release_root': {'minLength': 96}, 'changes_hash': {'minLength': 96}}}}]},
+ ['collection_id', 'release_tag', 'edition_id', 'hex96', 'hex96_or_empty', 'iso_time'])
+schema('ibf-history', 'IBF release history (ibf-history/1; DRAFT v0.3)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['format', 'collection', 'entries'],
+ 'properties': {'format': {'const': 'ibf-history/1'}, 'collection': R('collection_id'),
+   'entries': {'type': 'array', 'minItems': 1, 'items': {'type': 'object', 'additionalProperties': False, 'required': ['release_number', 'edition_id', 'release_root'],
+      'properties': {'release_number': {'type': 'integer', 'minimum': 1, 'maximum': 9999}, 'edition_id': R('edition_id'), 'release_root': R('hex96'),
+                     'release_digest': {'type': 'string', 'pattern': '^[0-9a-f]{96}$', 'description': 'Present in entries 1..N-1, absent in the last entry (circular otherwise, ED7).'}}}}}},
+ ['collection_id', 'edition_id', 'hex96'])
+schema('ibf-changes', 'IBF change list between editions (ibf-changes/1; DRAFT v0.3)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['format', 'edition_id', 'from_edition_id', 'from_release_root', 'added', 'removed', 'withdrawn', 'changed'],
+ 'properties': {'format': {'const': 'ibf-changes/1'}, 'edition_id': R('edition_id'), 'from_edition_id': R('edition_id'), 'from_release_root': R('hex96'),
+   'added': {'type': 'array', 'items': R('piece_id_v2')}, 'removed': {'type': 'array', 'items': R('piece_id_v2')}, 'withdrawn': {'type': 'array', 'items': R('piece_id_v2')},
+   'changed': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['id', 'old_h', 'new_h'], 'properties': {'id': R('piece_id_v2'), 'old_h': R('hex96'), 'new_h': R('hex96')}}}}},
+ ['collection_id', 'edition_id', 'piece_id', 'aux_id', 'piece_id_v2', 'hex96'])
+schema('provenance', 'IBF provenance record (DRAFT v0.3, section 3)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['id', 'anchors', 'source', 'steps', 'changes', 'how_sure', 'visibility', 'status'],
+ 'properties': {'id': {'type': 'string', 'pattern': '^' + COLL + r'/~prov/[a-z0-9][a-z0-9:._/-]{0,95}$'}, 'anchors': {'type': 'array', 'minItems': 1, 'items': R('anchor_id')},
+   'source': {'type': 'object', 'additionalProperties': False, 'required': ['ref'], 'properties': {'ref': S, 'page': S, 'scan_sha256': {'type': 'string', 'pattern': '^([0-9a-f]{64})?$'}}},
+   'steps': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['time', 'action', 'actor'],
+      'properties': {'time': R('iso_time'), 'action': {'enum': ['scan', 'ocr', 'typed', 'proofread', 'correct', 'translate', 'import', 'check', 'seal']},
+        'actor': {'type': 'object', 'additionalProperties': False, 'required': ['kind', 'name'], 'properties': {'kind': {'enum': ['human', 'machine', 'ai']}, 'name': S, 'tool': S, 'tool_version': S}},
+        'recipe': S, 'input_hash': R('hex96_or_empty'), 'output_hash': R('hex96_or_empty'), 'note': S}}},
+   'changes': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': ['anchor', 'after_h'], 'properties': {'anchor': R('piece_id_v2'), 'before_h': R('hex96_or_empty'), 'after_h': R('hex96')}}},
+   'how_sure': R('how_sure'), 'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn']}}},
+ ['collection_id', 'anchor_id', 'piece_id', 'aux_id', 'piece_id_v2', 'hex96', 'hex96_or_empty', 'iso_time', 'how_sure', 'visibility'])
+schema('range', 'IBF range piece: chapter, section, hymn, plate (DRAFT v0.3, section 5)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['id', 'kind', 'label', 'type', 'first', 'last', 'parent'],
+ 'properties': {'id': {'type': 'string', 'pattern': '^' + COLL + r'/~range/[a-z0-9][a-z0-9:._/-]{0,95}$'}, 'kind': {'const': 'range'}, 'label': {'type': 'string', 'minLength': 1},
+   'type': {'enum': ['chapter', 'section', 'hymn', 'plate', 'volume', 'other']}, 'first': R('piece_id'), 'last': R('piece_id'), 'parent': {'type': 'string'}}},
+ ['collection_id', 'piece_id'])
+schema('attachments', 'IBF attachments index (attachments.json; DRAFT v0.3, section 8)', {
+ 'type': 'object', 'additionalProperties': False, 'required': ['collection', 'blobs'],
+ 'properties': {'collection': R('collection_id'), 'blobs': {'type': 'object', 'maxProperties': 5000, 'propertyNames': {'pattern': '^[a-z0-9][a-z0-9:._/-]{0,95}$'},
+   'additionalProperties': {'type': 'object', 'additionalProperties': False, 'required': ['file', 'media_type', 'role', 'description', 'licence', 'source', 'visibility'],
+     'properties': {'file': R('safe_path'), 'media_type': {'enum': ['audio/flac', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'video/mp4', 'video/webm', 'text/csv', 'text/tab-separated-values', 'application/json', 'model/gltf-binary', 'application/pdf', 'image/webp', 'image/png', 'image/jpeg']},
+       'role': {'enum': ['audio', 'video', 'table', 'model', 'document', 'figure', 'data', 'other']}, 'description': {'type': 'string', 'minLength': 1, 'maxLength': 2000},
+       'licence': S, 'source': {'type': 'string', 'minLength': 1}, 'visibility': R('visibility'), 'anchors': {'type': 'array', 'items': R('piece_id')}}}}}},
+ ['collection_id', 'piece_id', 'safe_path', 'visibility'])
 print('schemas written:', sorted(os.listdir(OUT)))

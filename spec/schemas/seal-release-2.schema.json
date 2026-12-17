@@ -1,0 +1,181 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/seal-release-2.schema.json",
+ "title": "IBF release payload (ibf-release/2; DRAFT v0.3)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "release_tag": {
+   "type": "string",
+   "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$",
+   "maxLength": 128
+  },
+  "edition_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.r[1-9][0-9]{0,3}$"
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  },
+  "hex96_or_empty": {
+   "type": "string",
+   "pattern": "^([0-9a-f]{96})?$"
+  },
+  "iso_time": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?Z$",
+   "description": "RFC 3339 UTC, ends with Z (real date and time ranges)"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "publisher",
+  "collection",
+  "release",
+  "edition_id",
+  "release_number",
+  "count",
+  "public_count",
+  "release_root",
+  "manifest_hash",
+  "prev_release_root",
+  "history_hash",
+  "changes_hash",
+  "key_id",
+  "profile",
+  "sig_alg",
+  "text_basis",
+  "embeddings_manifest_hash",
+  "rights_claim"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-release/2"
+  },
+  "publisher": {
+   "type": "string"
+  },
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "release": {
+   "$ref": "#/$defs/release_tag"
+  },
+  "edition_id": {
+   "$ref": "#/$defs/edition_id"
+  },
+  "release_number": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 9999
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  },
+  "public_count": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991,
+   "description": "Number of public Merkle leaves of ALL kinds, sorted first (ED5); must be <= count."
+  },
+  "release_root": {
+   "$ref": "#/$defs/hex96"
+  },
+  "manifest_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "prev_release_root": {
+   "$ref": "#/$defs/hex96_or_empty"
+  },
+  "history_hash": {
+   "$ref": "#/$defs/hex96"
+  },
+  "changes_hash": {
+   "$ref": "#/$defs/hex96_or_empty"
+  },
+  "key_id": {
+   "$ref": "#/$defs/hex96"
+  },
+  "profile": {
+   "enum": [
+    "page-image-book/1",
+    "text-book/1"
+   ]
+  },
+  "sig_alg": {
+   "const": "ML-DSA-87"
+  },
+  "text_basis": {
+   "enum": [
+    "as-printed",
+    "corrected"
+   ]
+  },
+  "embeddings_manifest_hash": {
+   "$ref": "#/$defs/hex96_or_empty"
+  },
+  "rights_claim": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "claimant",
+    "basis",
+    "asserted_at"
+   ],
+   "properties": {
+    "claimant": {
+     "type": "string"
+    },
+    "basis": {
+     "type": "string"
+    },
+    "asserted_at": {
+     "$ref": "#/$defs/iso_time"
+    }
+   }
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "release_number": {
+      "const": 1
+     }
+    },
+    "required": [
+     "release_number"
+    ]
+   },
+   "then": {
+    "properties": {
+     "prev_release_root": {
+      "const": ""
+     },
+     "changes_hash": {
+      "const": ""
+     }
+    }
+   },
+   "else": {
+    "properties": {
+     "prev_release_root": {
+      "minLength": 96
+     },
+     "changes_hash": {
+      "minLength": 96
+     }
+    }
+   }
+  }
+ ]
+}

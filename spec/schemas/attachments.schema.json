@@ -1,0 +1,118 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/attachments.schema.json",
+ "title": "IBF attachments index (attachments.json; DRAFT v0.3, section 8)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "piece_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3})?$"
+  },
+  "safe_path": {
+   "type": "string",
+   "minLength": 1,
+   "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(^|/)\\.\\.(/|$))[^\\\\\\x00-\\x1f]+$",
+   "description": "Relative path inside the package: no leading slash, no drive letter, no `..`, no backslash."
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "collection",
+  "blobs"
+ ],
+ "properties": {
+  "collection": {
+   "$ref": "#/$defs/collection_id"
+  },
+  "blobs": {
+   "type": "object",
+   "maxProperties": 5000,
+   "propertyNames": {
+    "pattern": "^[a-z0-9][a-z0-9:._/-]{0,95}$"
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "file",
+     "media_type",
+     "role",
+     "description",
+     "licence",
+     "source",
+     "visibility"
+    ],
+    "properties": {
+     "file": {
+      "$ref": "#/$defs/safe_path"
+     },
+     "media_type": {
+      "enum": [
+       "audio/flac",
+       "audio/ogg",
+       "audio/wav",
+       "audio/mpeg",
+       "video/mp4",
+       "video/webm",
+       "text/csv",
+       "text/tab-separated-values",
+       "application/json",
+       "model/gltf-binary",
+       "application/pdf",
+       "image/webp",
+       "image/png",
+       "image/jpeg"
+      ]
+     },
+     "role": {
+      "enum": [
+       "audio",
+       "video",
+       "table",
+       "model",
+       "document",
+       "figure",
+       "data",
+       "other"
+      ]
+     },
+     "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+     },
+     "licence": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string",
+      "minLength": 1
+     },
+     "visibility": {
+      "$ref": "#/$defs/visibility"
+     },
+     "anchors": {
+      "type": "array",
+      "items": {
+       "$ref": "#/$defs/piece_id"
+      }
+     }
+    }
+   }
+  }
+ }
+}

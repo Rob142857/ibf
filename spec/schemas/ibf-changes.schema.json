@@ -1,0 +1,107 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/ibf-changes.schema.json",
+ "title": "IBF change list between editions (ibf-changes/1; DRAFT v0.3)",
+ "$defs": {
+  "collection_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+   "minLength": 3,
+   "maxLength": 64
+  },
+  "edition_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\.r[1-9][0-9]{0,3}$"
+  },
+  "piece_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}(/[rtfchp][0-9]{2,3})?$"
+  },
+  "aux_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~(book|entity|layer|prov|range|file|blob)/[a-z0-9][a-z0-9:._/-]{0,95}$",
+   "description": "Non-page piece id; the ~ sorts after every page id (PV1)."
+  },
+  "piece_id_v2": {
+   "anyOf": [
+    {
+     "$ref": "#/$defs/piece_id"
+    },
+    {
+     "$ref": "#/$defs/aux_id"
+    }
+   ]
+  },
+  "hex96": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{96}$"
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "edition_id",
+  "from_edition_id",
+  "from_release_root",
+  "added",
+  "removed",
+  "withdrawn",
+  "changed"
+ ],
+ "properties": {
+  "format": {
+   "const": "ibf-changes/1"
+  },
+  "edition_id": {
+   "$ref": "#/$defs/edition_id"
+  },
+  "from_edition_id": {
+   "$ref": "#/$defs/edition_id"
+  },
+  "from_release_root": {
+   "$ref": "#/$defs/hex96"
+  },
+  "added": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/piece_id_v2"
+   }
+  },
+  "removed": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/piece_id_v2"
+   }
+  },
+  "withdrawn": {
+   "type": "array",
+   "items": {
+    "$ref": "#/$defs/piece_id_v2"
+   }
+  },
+  "changed": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "old_h",
+     "new_h"
+    ],
+    "properties": {
+     "id": {
+      "$ref": "#/$defs/piece_id_v2"
+     },
+     "old_h": {
+      "$ref": "#/$defs/hex96"
+     },
+     "new_h": {
+      "$ref": "#/$defs/hex96"
+     }
+    }
+   }
+  }
+ }
+}
