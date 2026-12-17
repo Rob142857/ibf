@@ -216,7 +216,7 @@ schema('attachments', 'IBF attachments index (attachments.json; DRAFT v0.3, sect
  'type': 'object', 'additionalProperties': False, 'required': ['collection', 'blobs'],
  'properties': {'collection': R('collection_id'), 'blobs': {'type': 'object', 'maxProperties': 5000, 'propertyNames': {'pattern': '^[a-z0-9][a-z0-9:._/-]{0,95}$'},
    'additionalProperties': {'type': 'object', 'additionalProperties': False, 'required': ['file', 'media_type', 'role', 'description', 'licence', 'source', 'visibility'],
-     'properties': {'file': R('safe_path'), 'media_type': {'enum': ['audio/flac', 'audio/ogg', 'audio/wav', 'audio/mpeg', 'video/mp4', 'video/webm', 'text/csv', 'text/tab-separated-values', 'application/json', 'model/gltf-binary', 'application/pdf', 'image/webp', 'image/png', 'image/jpeg']},
+     'properties': {'file': R('safe_path'), 'media_type': {'enum': ['audio/flac', 'audio/ogg', 'audio/wav', 'video/mp4', 'video/webm', 'text/csv', 'text/tab-separated-values', 'application/json', 'model/gltf-binary', 'image/webp', 'image/png', 'image/jpeg']},
        'role': {'enum': ['audio', 'video', 'table', 'model', 'document', 'figure', 'data', 'other']}, 'description': {'type': 'string', 'minLength': 1, 'maxLength': 2000},
        'licence': S, 'source': {'type': 'string', 'minLength': 1}, 'visibility': R('visibility'), 'anchors': {'type': 'array', 'items': R('piece_id')}}}}}},
  ['collection_id', 'piece_id', 'safe_path', 'visibility'])
