@@ -101,5 +101,9 @@ B1 The bundle holds no package, so a checker needs no network and no folder. The
 B2 A checker verifies the release signature under the key history, then the proof against the signed root (rules S3, D). The bundle proves nothing about WHO the publisher is: the answer is **NOT PROVEN** (exit 3) unless the checker is given `--pin <fingerprint>` or a `--key-history` from a source it trusts (SEALING section 9).
 B3 A bundle is small: the proof plus the payload plus the key file plus the signature (about 15 to 20 KB for a one-piece run (the signature is 9.3 KB and the public key 5.2 KB in hex); a page run also carries its pieces, so usually under 120 KB) so it can sit in a URL fragment target, an email, or a QR code.
 
+## E2. Reader rule: the ISBN on the title screen (RD)
+RD1 A reader of a sealed edition that has an ISBN SHOULD show that ISBN on its title screen (the first display page). The ISBN comes from the signed edition record (X5); the seal only records it and checks its digit, it does not make a reader show it. A reader MUST NOT show an ISBN for a live site or an unsealed draft (X5). Source for the title-screen practice: ISBN Users' Manual section 13, as cited by Vesta and Maia; **not checked by me against the manual**.
+Plain sentence for docs and reports: "A reader of this edition should show your ISBN on its title screen; the seal records the ISBN in the signed edition record but cannot make a reader display it."
+
 ## F. Not in this addendum
 Sealing layers, entities, provenance and `book.json` (v0.3 items 6, 7, 9 of the audit), the signed change list between editions (8), attachments or blobs (10), and any pin on a public network.

@@ -4,7 +4,7 @@ Status: draft text only. Nothing here is built, certified, published or pinned. 
 
 **What v0.3 is.** v0.2 seals the lines and page images only (X1). v0.3 seals everything that carries a claim, in the SAME Merkle v2 tree, so one root, one proof format (`ibf-proof/2`) and one signature cover a line, a correction, a name, a provenance record, a chapter boundary, an attachment, and the book's own facts. Merkle v2 itself is unchanged. The release payload and manifest move to new versions so an old checker cannot sign off what it cannot read.
 
-**Compatibility.** A v0.2 seal (`ibf-manifest/1`, `ibf-release/1`) stays valid and checkable forever. A v0.3 seal uses `ibf-manifest/2` and `ibf-release/2`. A checker that does not know /2 MUST report "unknown seal version", never PASS. A package is sealed as one or the other, not both.
+**Compatibility.** A v0.2 seal (`ibf-manifest/1`, `ibf-release/1`) stays valid and checkable forever. A v0.3 seal uses `ibf-manifest/2` and `ibf-release/2`. A checker that does not know /2 MUST report "unknown seal version", never PASS. The first publish.maatara.io test link accepts v0.2 seals only; v0.3 arrives later as a stated version bump, and until then it answers "unknown seal version" for a /2 seal. A package is sealed as one or the other, not both.
 
 ---
 ## 1. Sealed pieces, version 2 (rules PV)
