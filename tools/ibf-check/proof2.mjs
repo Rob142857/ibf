@@ -192,9 +192,13 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
     }
     const ctx = { releaseRoot: rel.release_root, collection: rel.collection, release: rel.release, expect: { prefix: ex.prefix, range: ex.range, piece: ex.piece } };
     const pr = b.proof?.format === "ibf-proof/2" ? checkProof2(b.proof, ctx) : b.proof?.format === "ibf-proof/1" ? checkProof1(b.proof, ctx) : fail("proof format");
-    if (pr.result === "FAIL") return pr;
-    if (!hasPin && !trusted) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin, no trusted history)" };
-    return pr;
+    // what the page must show the person (F-01, F-10): which edition, which passage, which signer key
+    const info = { collection: rel.collection, release: rel.release, edition_id: b.edition?.edition_id ?? "", publisher: rel.publisher,
+      selector: b.proof?.selector ?? (b.proof?.piece_id ? { piece: b.proof.piece_id } : null), signer_fingerprint: signer.fingerprint,
+      release_digest: digestHex, pinned: hasPin, trusted_history: Boolean(trusted), note: pr.note ?? "" };
+    if (pr.result === "FAIL") return { ...pr, info };
+    if (!hasPin && !trusted) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin, no trusted history)", info };
+    return { ...pr, info };
   } catch (e) { return fail(e.message); }
 }
 const toHexStr = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("");

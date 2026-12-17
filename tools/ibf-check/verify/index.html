@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Check a book proof (TEST)</title>
+<link rel="stylesheet" href="verify.css">
+</head>
+<body>
+<header>
+  <p class="banner" role="note">TEST PAGE. Nothing here is a real publication check yet.</p>
+  <h1>Check a book proof</h1>
+  <p class="lead">This page checks files <strong>inside your browser</strong>. Nothing is uploaded. Nothing is signed. You get the checker's own answer.</p>
+</header>
+
+<main>
+<section aria-labelledby="h-bundle">
+  <h2 id="h-bundle">1. Check a proof file</h2>
+  <p>A proof file (<code>.json</code>) says: "this passage was in this signed release". Pick one.</p>
+  <label class="drop" id="drop-bundle">Drop the proof file here, or <span class="pick">choose it</span>
+    <input type="file" id="f-bundle" accept=".json,application/json"></label>
+  <details open>
+    <summary>Who do you trust? (this decides if the answer can be "checked")</summary>
+    <label>Key fingerprint you trust <input id="pin" autocomplete="off" spellcheck="false" placeholder="96 characters (0-9, a-f)"></label>
+    <label>Or: the publisher's key history you got from a source you trust <input type="file" id="f-history" accept=".json,application/json"></label>
+    <p class="hint">With neither, the best answer you can get is <b>SIGNER UNKNOWN</b>: the file is consistent, but we cannot tell who made it.</p>
+  </details>
+  <details>
+    <summary>What were you told this proof is about? (optional, but recommended)</summary>
+    <label>Edition id <input id="c-edition" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2.r1"></label>
+    <label>Passage (page or section id) <input id="c-prefix" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2/0016"></label>
+    <label>One piece id <input id="c-piece" autocomplete="off" spellcheck="false" placeholder="e.g. ani-1913-v2/0016/t03"></label>
+    <label>Start of the release digest (16 characters or more) <input id="c-digest" autocomplete="off" spellcheck="false"></label>
+    <p class="hint">If you fill these in, a valid proof for a <em>different</em> page or edition is refused.</p>
+  </details>
+  <button id="go-bundle" disabled>Check the proof</button>
+  <div id="out-bundle" class="out" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="h-pkg">
+  <h2 id="h-pkg">2. Check a book package</h2>
+  <p>Pick a <code>.zip</code> or a whole folder. This runs the package rules (layout, text, ids, counts, seal files). It does <b>not</b> check the signature.</p>
+  <label class="drop" id="drop-zip">Drop a .zip here, or <span class="pick">choose it</span>
+    <input type="file" id="f-zip" accept=".zip,application/zip"></label>
+  <label>Or choose a folder <input type="file" id="f-dir" webkitdirectory></label>
+  <div id="out-pkg" class="out" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="h-blob">
+  <h2 id="h-blob">3. Check an attached file</h2>
+  <p>Checks that a picture or table is built the way its type says, with nothing extra hidden in the file structure.</p>
+  <label>File <input type="file" id="f-blob"></label>
+  <label>Its type <select id="blob-type"></select></label>
+  <div id="out-blob" class="out" aria-live="polite"></div>
+</section>
+</main>
+
+<footer>
+  <h2>What a result means</h2>
+  <ul>
+    <li><b>CHECKED</b>: the proof fits the signed release, and you told us which key to trust.</li>
+    <li><b>SIGNER UNKNOWN</b>: the proof fits, but nobody told us whose signature to trust. This is <em>not</em> a pass.</li>
+    <li><b>DOES NOT CHECK</b>: something is wrong. The reason is shown.</li>
+    <li>A book proof shows the words are unchanged since signing. It does <b>not</b> show the words are right, or that the publisher owns the rights.</li>
+    <li>"Structure checked" for a file does not mean the file is safe to open or free of anything that could identify its author.</li>
+  </ul>
+  <p class="ver" id="ver"></p>
+</footer>
+<script type="module" src="verify.js"></script>
+</body>
+</html>
