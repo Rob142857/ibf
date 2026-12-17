@@ -151,8 +151,9 @@ function table(sep) {
   };
 }
 const jsonWalker = (b) => { try { strictParse(b, { maxBytes: 20971520 }); return good; } catch (e) { return fail("JSON: " + e.message); } };
-const TYPES = { "text/csv": table(","), "text/tab-separated-values": table("\t"), "application/json": jsonWalker, "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
-const OWN = { "text/csv": "csv", "text/tab-separated-values": "tsv", "application/json": "json", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
+import { wav, flac, ogg } from "./media-audio.mjs";
+const TYPES = { "audio/wav": wav, "audio/flac": flac, "audio/ogg": ogg, "text/csv": table(","), "text/tab-separated-values": table("\t"), "application/json": jsonWalker, "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
+const OWN = { "audio/wav": "wav", "audio/flac": "flac", "audio/ogg": "ogg", "text/csv": "csv", "text/tab-separated-values": "tsv", "application/json": "json", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
 export function checkMedia(mediaType, bytes) {
   const walker = TYPES[mediaType];
   if (!walker) return fail(`no structural check for ${mediaType}: FAIL, not a note`);
