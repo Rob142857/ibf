@@ -208,7 +208,11 @@ fn read_json(p: &PathBuf) -> Result<serde_json::Value, String> {
 fn run(cli: Cli) -> Result<u8, String> {
     match cli.cmd {
         Cmd::Keygen { out } => {
-            println!("{}", keys::keygen(&out)?);
+            let (fp, warnings) = keys::keygen(&out)?;
+            println!("{fp}");
+            for w in warnings {
+                eprintln!("{w}");
+            }
             Ok(0)
         }
         Cmd::Fingerprint { seed } => {

@@ -107,7 +107,8 @@ fn verify_inner(pk: &[u8], ctx: &[u8], msg: &[u8], sig: &[u8]) -> bool {
 }
 
 /// Write a fresh random seed. Refuses to overwrite. Owner-only permissions where the OS allows.
-pub fn keygen(out: &str) -> Result<String, String> {
+/// Returns the public key fingerprint and a list of plain warnings the caller MUST show to the person.
+pub fn keygen(out: &str) -> Result<(String, Vec<String>), String> {
     use std::io::Write;
     let mut seed = Zeroizing::new([0u8; 32]);
     getrandom::getrandom(&mut seed[..]).map_err(|_| "the operating system could not give random bytes".to_string())?;
@@ -122,22 +123,73 @@ pub fn keygen(out: &str) -> Result<String, String> {
     f.write_all(&seed[..]).map_err(|_| "cannot write the seed file".to_string())?;
     f.sync_all().ok();
     drop(f);
+    let mut warnings = Vec::new();
     #[cfg(windows)]
-    restrict_windows(out);
-    Ok(fingerprint(&public_key(&seed)))
+    if let Err(m) = restrict_windows(out) {
+        warnings.push(format!("WARNING: could not make the seed file owner-only ({m}). Anyone with access to this folder may be able to read it. Move it to a private folder or fix the permissions now."));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(out).map(|m| m.permissions().mode() & 0o777).unwrap_or(0o777);
+        if mode & 0o077 != 0 {
+            warnings.push(format!("WARNING: the seed file permissions are {mode:o}, not owner-only (600). Fix them now."));
+        }
+    }
+    let abs = std::fs::canonicalize(out).unwrap_or_else(|_| std::path::PathBuf::from(out));
+    if let Some(w) = synced_folder_warning(&abs) {
+        warnings.push(w);
+    }
+    let fp = fingerprint(&public_key(&seed));
+    warnings.push(format!(
+        "SEED WRITTEN: {}\n  - This file is your signing key in plain form. Anyone who copies it can sign as you. Keep it on an encrypted disk or a hardware-backed store.\n  - This is your ONLY copy. There is NO recovery: if you lose it, nobody (not us) can restore it. You would start a new key and a new history, and readers will see the break.\n  - Back it up NOW: an encrypted copy kept offline, not in a synced folder and not in a repository.\n  - Signing is deterministic (FIPS 204 allows it). Sign only on a machine you trust.\n  - The line printed on standard output is your public key fingerprint. When the registry shows a fingerprint for you, compare it with this one and keep a copy offline.",
+        abs.display()
+    ));
+    Ok((fp, warnings))
 }
 
-/// Best effort on Windows: drop inherited permissions and grant only the current user.
-#[cfg(windows)]
-fn restrict_windows(path: &str) {
-    if let Ok(user) = std::env::var("USERNAME") {
-        let _ = std::process::Command::new("icacls")
-            .arg(path)
-            .arg("/inheritance:r")
-            .arg("/grant:r")
-            .arg(format!("{user}:F"))
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+/// A warning when `path` sits inside a folder that a sync service copies off the machine, or inside a git work tree.
+pub fn synced_folder_warning(path: &std::path::Path) -> Option<String> {
+    let lower = |c: &std::ffi::OsStr| c.to_string_lossy().to_lowercase();
+    for c in path.components() {
+        let n = lower(c.as_os_str());
+        if n.starts_with("onedrive") || n == "dropbox" || n.starts_with("icloud") || n == "mobile documents" || n.starts_with("google drive") || n == "googledrive" || n == "box" || n == "sync" {
+            return Some(format!("WARNING: the seed file is inside a synced folder ({}). A sync service copies it to the cloud and to other devices. Move it to a local, private, encrypted place and delete this copy.", c.as_os_str().to_string_lossy()));
+        }
     }
+    let mut dir = path.parent();
+    while let Some(d) = dir {
+        if d.join(".git").exists() {
+            return Some("WARNING: the seed file is inside a git work tree. A commit or a push would publish your signing key. Move it outside the repository.".into());
+        }
+        dir = d.parent();
+    }
+    None
+}
+
+/// Windows: drop inherited permissions, grant only the current user, then READ the result back and refuse to call it done
+/// unless nobody else is listed.
+#[cfg(windows)]
+fn restrict_windows(path: &str) -> Result<(), String> {
+    let user = std::env::var("USERNAME").map_err(|_| "no USERNAME in the environment".to_string())?;
+    let st = std::process::Command::new("icacls")
+        .arg(path)
+        .arg("/inheritance:r")
+        .arg("/grant:r")
+        .arg(format!("{user}:F"))
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| format!("icacls could not run: {}", e.kind()))?;
+    if !st.success() {
+        return Err("icacls failed".into());
+    }
+    let out = std::process::Command::new("icacls").arg(path).output().map_err(|e| format!("icacls could not run: {}", e.kind()))?;
+    let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+    for bad in ["everyone", "builtin\\users", "authenticated users"] {
+        if text.contains(bad) {
+            return Err(format!("{bad} still has access"));
+        }
+    }
+    Ok(())
 }
