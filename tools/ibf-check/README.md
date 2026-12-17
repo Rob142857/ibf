@@ -33,7 +33,14 @@ The checker reads `profile` in `book.json`. `page-image-book/1` is the default (
 ## What the rules check
 K1 layout. K2 every file fits its schema. K3 text is NFC and each line is its words joined by one space. K4 ids: grammar, unique, parents exist, digit width. K5 counts match. K6 layers: valid, anchors exist, a correction's `before` text really is in the line (as-printed books). K7 images. K8 search chunks (a chunk may not be more visible than its source). K9 seal manifest piece hashes (SHA3-384 over JCS). K10 edition record and ISBN check digit. K11 a public export holds nothing non-public.
 
-K9 does not check the Merkle root or signatures. The sealing tool does that (K12). See `docs/SEALING.md`.
+K9 does not check the Merkle root or signatures. `verifySeal` does (below), as does the sealing tool (K12). See `docs/SEALING.md`.
+
+## Check the whole seal in JavaScript
+`verifySeal(files, publisherKeyJson, { now, pin, noMedia, caps })` does what `ibf-seal verify` does for a v0.2 package, in plain JavaScript (Node, Workers, browsers; no files, no network). It rebuilds every piece, the Merkle v2 root and the release digest, then checks the ML-DSA-87 signature (context `ibf-release-v1`) against the key history, the key's validity window, revocation, and any edition record.
+
+It returns `{ result, rules: [{ rule, ok, status, what, piece }], trusted, partial, notes, info }`. `result` is `PASS`, `FAIL`, `PARTIAL` or `UNKNOWN_VERSION`. `PASS` needs a trusted key history (or a pin). With none, the best you get is `PARTIAL`: the seal is sound but the signer is only the key the package names. `UNKNOWN_VERSION` means a seal file is not format `/1`. Caps: 20,000 files, 20 MiB a file, 128 MiB in all, 500,000 pieces, 32 keys. `sha3Hex` is exported too.
+
+`PASS` says these bytes are what the publisher sealed. It does not say the text is right.
 
 ## Licence
 Apache-2.0 (see `LICENSE`). Written to the rules in `spec/IBF-v0.2.md`. It has no code from any live site.

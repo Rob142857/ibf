@@ -10,4 +10,5 @@ import { checkFiles as _cf, memoryFiles as _mf } from "./rules.mjs";
 export const checkPackage = (files, schemas = SCHEMAS) => _cf(_mf(files), schemas);
 export const BUNDLED_SCHEMAS = SCHEMAS;
 export { parseCitation, citationCheck } from "./lib/citation.mjs";
+export { verifySeal, sha3Hex } from "./seal.mjs";
 export const VERSION = "0.2.1-dev";
