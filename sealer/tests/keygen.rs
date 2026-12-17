@@ -1,4 +1,4 @@
-//! keygen: where the seed lives, and what the person is told (Morse's read, 17 Dec). Test data only.
+//! keygen: where the seed lives, and what the person is told (the key-custody review, 17 Dec). Test data only.
 use ibf_seal::keys;
 use std::path::Path;
 
