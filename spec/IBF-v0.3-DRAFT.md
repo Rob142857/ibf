@@ -13,8 +13,8 @@ The manifest lists **pieces**. v0.3 has these kinds. Every kind is hashed the sa
 
 | kind | id form | sealed fields (all always present) |
 |---|---|---|
-| `leaf` | `<coll>/<digits>` | id, kind, printed_page, status, and `image` object (page-image-book/1 only; absent for text-book/1) |
-| `line` | `<coll>/<digits>/<zone><digits>` | id, kind, zone, text, status, dir, lang (`""` if unset) |
+| `leaf` | `<coll>/<digits>` | id, kind, printed_page, and `image` object (page-image-book/1 only; absent for text-book/1) |
+| `line` | `<coll>/<digits>/<zone><digits>` | id, kind, zone, text, dir, lang (`""` if unset) |
 | `book` | `<coll>/~book/facts` | id, kind, title, authors (array of `"role: name"`), licence, profile, text_basis, language (array), cite_template, visibility, zones_used (array) |
 | `layer-record` | `<coll>/~layer/<layer>/<local>` | id, kind, layer, rkind, anchors, value, how_sure, made_by, checked_by, sources, licence, visibility, release, status, recipe (`""` if none) |
 | `entity` | `<coll>/~entity/<local>` | the full entity record's fields (E1), same rule |
@@ -28,7 +28,9 @@ PV2 `<local>` follows the layer-record local id rule (letters, digits, `:` `.` `
 PV3 A layer record's `value` MUST be inside the JCS subset (no floats, no null) when the package is sealed as /2. A package whose layer `value` has a float cannot be sealed; the checker says which record.
 PV4 Non-public pieces (visibility `plan` or `private`) are commitments with salt (32 random bytes) as in v0.2; the manifest lists no id for them; a public export drops them (Y10, K11).
 PV5 Not sealed, by design: search chunks, vectors, word boxes and word ids, line `box`, `recipes.log` text itself (its hash is, section 2), anything under `seal/`.
-PV6 Still asserted, not proven (X7): the text is right, rights, who the publisher really is. A seal says "these exact claims were signed together".
+PV6 **`status` is not in the line or leaf hash** (Maia's review): a review status that changes would change the hash and look like a text change. Review state is a layer record. A WITHDRAWAL is sealed as a layer record of kind `withdrawal` anchored on the piece (new layer kind), so it is proven and the change list can show it (ED8).
+PV7 **A page piece's own hash `h` stays the same from one edition to the next when the piece is unchanged; only the root moves.** So "this line is unchanged since r1" stays visible by comparing `h` across editions.
+PV8 Still asserted, not proven (X7): the text is right, rights, who the publisher really is. A seal says "these exact claims were signed together".
 
 **Builds:** Maia (sealer, `ibf-manifest/2`). **Checks:** Seshat (K13).
 
@@ -64,20 +66,19 @@ PR6 The `provenance` MCP tool (addendum B) returns these records with `in_seal: 
  "release_root","manifest_hash","prev_release_root", **"history_hash"**, **"changes_hash"**,
  **"key_id"**:"<signer fingerprint>", **"profile"**:"page-image-book/1|text-book/1",
  "sig_alg":"ML-DSA-87","text_basis","embeddings_manifest_hash",
- **"time_anchor"**:"" or "<scheme>:<hex>",
  "rights_claim":{"claimant","basis","asserted_at"}}
 ```
 Digest `release_digest = SHA3-384("IBF_RELEASE_v2" || JCS(payload))`. Signature: ML-DSA-87, deterministic, context `ibf-release-v2`, message the 48 raw digest bytes. Manifest `ibf-manifest/2`, `manifest_hash` tag `IBF_MANIFEST_v2`.
 ED2 `edition_id` MUST equal `<collection>.r<release_number>`, and `release_number` MUST equal the N of the edition record(s) for this release (K10).
 ED3 `prev_release_root` MUST be `""` when `release_number` is 1 and MUST be the previous release's root (96 hex) when it is above 1.
 ED4 `key_id` MUST equal the fingerprint of the key that signed (SEALING section 9). `profile` MUST equal `book.json` `profile` (and the sealed `book` piece).
-ED5 `public_count` is the number of public leaves; leaf indexes `0 .. public_count-1` are public, the rest are gated entries or decoys (section 6).
-ED6 `time_anchor` is `""` unless the publisher timestamped the release digest. If set: `<scheme>` is `ots`, `rfc3161` or `log`, `<hex>` is the SHA3-384 of the proof file kept at `seal/anchor/<edition_id>.<scheme>`; the proof file MUST exist. A checker verifies the file only if it has the scheme's tool, otherwise reports "anchor present, not checked". Never required.
+ED5 `public_count` is the number of public MERKLE leaves: public pieces of ALL kinds (pages, lines and the `~` pieces), sorted by id. Merkle leaf indexes `0 .. public_count-1` are public; the rest are gated entries or decoys (section 6). (A "leaf" in the tree is not a page leaf; do not confuse them.)
+ED6 **Time anchor is NOT in the signed payload** (circular: the timestamp is of the release digest, and the digest would include the anchor). It is an unsigned sidecar `seal/anchor/<edition_id>.<scheme>`, where `<scheme>` is `ots`, `rfc3161` or `log`, holding a proof that the `release_digest` existed at a time. A checker verifies it only if it has the scheme's tool, otherwise reports "anchor present, not checked". Never required; v0.2 already treats anchors as outside the seal (SEALING section 12).
 **ED7 Release history** `seal/history.json`:
 ```
-{"format":"ibf-history/1","collection","entries":[{"release_number":1,"edition_id":"...r1","release_root":"...","release_digest":"..."}, ...]}
+{"format":"ibf-history/1","collection","entries":[{"release_number":1,"edition_id":"...r1","release_root":"...","release_digest":"... (not in the last entry)"}, ...]}
 ```
-`history_hash = SHA3-384("IBF_HISTORY_v1" || JCS(history))`. Entries are numbered 1..N without gaps; the last entry is THIS release; the entry for N-1 has `release_root` equal to `prev_release_root`. A reader that holds an older history MUST refuse a new one that is not an extension of it (a fork or rollback is visible).
+`history_hash = SHA3-384("IBF_HISTORY_v1" || JCS(history))`. Entries are numbered 1..N without gaps; the last entry is THIS release and carries **`release_root` only (no `release_digest`)**, because the digest includes `history_hash` (circular otherwise); entries 1..N-1 carry both. The entry for N-1 has `release_root` equal to `prev_release_root`. A reader that holds an older history MUST refuse a new one that is not an extension of it (a fork or rollback is visible).
 **ED8 Change list** `seal/changes/<edition_id>.json`, required when `release_number` is above 1 (`changes_hash` is `""` for release 1):
 ```
 {"format":"ibf-changes/1","edition_id":"...r2","from_edition_id":"...r1","from_release_root":"<prev root>",
@@ -106,7 +107,7 @@ RG5 Existing `sections` layers (verse-books) stay as layers; a publisher MAY als
 
 ## 6. Public count and complete runs (rules PC)
 v0.2 could not prove the END of a run complete when the next leaf was hidden (it might be a public piece with a withheld id). v0.3 closes that:
-PC1 `public_count` is signed (ED1). A hidden neighbour `after` at leaf index `i` of a run is acceptable only if `i >= public_count`; then it is proven non-public and the run's END IS proven complete (the checker reports COMPLETE, not PARTIAL).
+PC1 `public_count` is signed (ED1) and counts public Merkle leaves of all kinds (ED5). A hidden neighbour `after` at Merkle leaf index `i` of a run is acceptable only if `i >= public_count`; then it is proven non-public and the run's END IS proven complete (the checker reports COMPLETE, not PARTIAL).
 PC2 A hidden neighbour at `i < public_count` FAILS: a public piece cannot be hidden (and `before` MUST always be a named piece).
 PC3 `public_count` leaks how many public leaves there are. That is public anyway. It does not leak how many gated pieces there are (decoys hide that, SEALING section 4).
 PC4 For a v0.2 seal (no `public_count`) the old behaviour stays: PARTIAL on a hidden tail.
@@ -142,25 +143,26 @@ K12 stays reserved for the sealing tool's anchor and signature checks.
 - **K14** Provenance: file valid against its schema; every anchor exists; steps ordered; AI/machine steps have a recipe in `recipes.log`; `before_h`/`after_h` are 96 hex; NOTE (not FAIL) for leaves with no provenance.
 - **K15** Ranges: `first`/`last` public, ordered; same-type overlap only with `parent`; labels NFC and clean.
 - **K16** Change list: shape; hash equals payload `changes_hash`; `from_release_root` equals `prev_release_root`; every `new_h` equals this manifest; if the previous manifest is supplied, the whole list recomputes; required when `release_number` > 1.
-- **K17** History: entries 1..N, no gaps; last is this release; entry N-1 root equals `prev_release_root`; `history_hash` equals payload.
-- **K18** Payload v2: all fields present and well formed; `edition_id` and `release_number` agree with each other and the edition record; `prev_release_root` empty iff N = 1; `public_count` <= `count` and equals the number of public manifest entries; `profile` equals `book.json`; `key_id` equals the signing key's fingerprint; `time_anchor` shape and file presence.
+- **K17** History: entries 1..N, no gaps; last is this release (root only, no digest); entry N-1 root equals `prev_release_root`; `history_hash` equals payload.
+- **K18** Payload v2: all fields present and well formed; `edition_id` and `release_number` agree with each other and the edition record; `prev_release_root` empty iff N = 1; `public_count` <= `count` and equals the number of public manifest entries; `profile` equals `book.json`; `key_id` equals the signing key's fingerprint. (A `seal/anchor/` file, if present, is checked only if the scheme's tool is available.)
 - **K19** Blobs: index valid; every file exists; size and hash match the piece; media type on the allow-list and the bytes agree; limits; description non-empty and clean; `source` present.
 - **K20** CID sidecar: every entry recomputes (raw codec, sha3-384); only public items listed.
 - **K9, K10, K11** keep their meaning; K10 also checks edition record agrees with payload v2; K11 also refuses a non-public blob, layer record, entity or provenance record in a public export.
 Negative tests to add for each rule (a mutated payload, a missing history entry, a blob with a wrong magic number, a forged `public_count`).
 
 ## 10. What each owner changes (exact asks)
-**Maia (sealer):** (a) `ibf-manifest/2` and `ibf-release/2` with the fields and tags in sections 1 and 4; signature context `ibf-release-v2`; (b) piece forms for `leaf`, `line`, `book`, `layer-record`, `entity`, `provenance`, `range`, `file`, `blob` and the `~` id grammar; (c) `public_count`; `check_range_proof` reads it (COMPLETE vs PARTIAL); (d) write `seal/history.json` and `seal/changes/<edition_id>.json`; (e) `key_id`, `profile`, `edition_id`, `release_number` in the payload and refuse mismatch with `book.json`; (f) refuse a `text-book/1` package with an `image` key and a `page-image-book/1` leaf without one; (g) new test vectors for each kind, a forged `public_count`, a history gap, a stripped `changes_hash`.
+**Maia (sealer):** (a) `ibf-manifest/2` and `ibf-release/2` with the fields and tags in sections 1 and 4 (no `time_anchor` in the payload); signature context `ibf-release-v2`; (b) piece forms for `leaf`, `line`, `book`, `layer-record`, `entity`, `provenance`, `range`, `file`, `blob` and the `~` id grammar; (c) `public_count`; `check_range_proof` reads it (COMPLETE vs PARTIAL); (d) write `seal/history.json` and `seal/changes/<edition_id>.json`; (e) `key_id`, `profile`, `edition_id`, `release_number`, `history_hash`, `changes_hash`, `public_count` in the payload and refuse mismatch with `book.json`; (f) refuse a `text-book/1` package with an `image` key and a `page-image-book/1` leaf without one; (g) new test vectors for each kind, a forged `public_count`, a history gap, a stripped `changes_hash`.
 **Seshat (checker):** K13 to K20 as above, plus an independent implementation of the v2 piece forms.
 **Jacinta (spec, schemas, packaging):** schemas for `provenance`, `range`, `attachments`, `ibf-history/1`, `ibf-changes/1`, `ibf-release/2`, `ibf-manifest/2`; `make_package` options to write provenance, ranges and attachments; update `docs/SEALING.md` section text once Maia's code settles; examples.
 
 ## 11. OPEN: what I could not decide
-1. **One tree or two.** I put every claim in the one existing tree (needs `ibf-manifest/2`, which blobs need anyway). The alternative, a second tree for claims with its own root, keeps `ibf-manifest/1` and the page tree untouched but needs two roots in the payload and a proof that names the tree. My pick: one tree. Maia and Vesta to confirm.
-2. **Line and leaf forms.** Adding `status`, `dir`, `lang` to the line and `status` to the leaf makes v2 hashes differ from v1 for the same page. That is intended (item 1b of the audit) but means a book resealed as /2 has all-new hashes. Accepted?
+1. **One tree or two** (SETTLED with Maia, 17 Dec: one tree, `~kind` ids). I put every claim in the one existing tree (needs `ibf-manifest/2`, which blobs need anyway). The alternative, a second tree for claims with its own root, was dropped.
+2. **Line and leaf forms** (SETTLED with Maia, 17 Dec): `dir` and `lang` are added to the line hash; `status` is NOT (a review change must not look like a text change). A book resealed as /2 still has all-new hashes (new tag `IBF_PIECE_v2`); accepted.
 3. **Provenance coverage** SHOULD vs MUST (PR4).
 4. **Media-type list** (AT2), above all `application/pdf` and `video/mp4` (active content, parser attack surface). My pick: allow them as download-only with AT5. Needs a security review (Vesta's red-team, plan S5).
-5. **Time anchor scheme** (ED6): which of OpenTimestamps, RFC 3161 or a transparency log we support first, and who runs it. No spend is implied.
+5. **Time anchor scheme** (ED6, now an unsigned sidecar): which of OpenTimestamps, RFC 3161 or a transparency log we support first, and who runs it. No spend is implied.
 6. **`value` floats** (PV3): refusing floats in layer values may reject existing layers; I do not know of one yet. A scan of the Budge, Rumi and Linnaeus layers should be run before this is final.
 7. **Gated aux pieces** (PV4): commitments for layers and provenance reveal by id gaps where gated records sit; the same known weakness as Y10. A publisher who minds must keep gated records in a separate collection.
 8. **Where chapters live for page-less books**: profile `text-book/1` has leaves from the source pages; a book with no pages at all is a later profile.
-9. **Rights label**: `rights_claim` is still the publisher's word; v0.3 does not change that (X7).
+9. **Withdrawal** is sealed as a layer record of kind `withdrawal` (PV6); the exact `value` shape and whether a withdrawn line keeps its text in the sealed piece are not decided.
+10. **Rights label**: `rights_claim` is still the publisher's word; v0.3 does not change that (X7).
