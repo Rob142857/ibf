@@ -1,0 +1,145 @@
+// ibf-proof/2 range-proof checker: a SECOND implementation (Node), written from docs/SEALING.md section 6 and the proof/2 paragraph,
+// not from the Rust code. Offline, no dependencies. Apache-2.0.
+//   import { checkProof2 } from "./proof2.mjs";  checkProof2(proof, { releaseRoot, collection, release }) -> { result, why }
+// result: "PASS" | "PARTIAL" (sound, but the run's end is not proven to be the end of the public pieces: `after` is hidden) | "FAIL".
+import { createHash } from "node:crypto";
+
+const H = (s) => createHash("sha3-384").update(Buffer.from(s, "utf8")).digest("hex");
+const jcsStr = (o) => {
+  if (Array.isArray(o)) return "[" + o.map(jcsStr).join(",") + "]";
+  if (o && typeof o === "object") return "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + jcsStr(o[k])).join(",") + "}";
+  return JSON.stringify(o);
+};
+const HEX96 = /^[0-9a-f]{96}$/;
+export const pieceHash = (piece) => H("IBF_PIECE_v1" + jcsStr(piece));
+const leafHash = (x) => H("IBF_LEAF_v2" + x);
+const nodeHash = (x, y) => H("IBF_NODE_v2" + x + y);
+export const boundRoot = (count, plain) => H("IBF_ROOT_v2" + String(count) + ":" + plain);
+const k2 = (n) => { let k = 1; while (k * 2 < n) k *= 2; return k; }; // largest power of two strictly below n (n >= 2)
+const cmp = (a, b) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+
+/** Rebuild the plain root of an n-leaf tree from known leaf hashes (start index lo) and the outside-subtree hashes in `support`. */
+function rebuild(n, lo, known, support) {
+  const hi = lo + known.length - 1;
+  let used = 0;
+  const walk = (s, e) => {
+    if (e <= lo || s > hi) { if (used >= support.length) throw new Error("support ran out"); return support[used++]; }
+    if (e - s === 1) return leafHash(known[s - lo]);
+    const k = k2(e - s);
+    const l = walk(s, s + k);
+    const r = walk(s + k, e);
+    return nodeHash(l, r);
+  };
+  const root = walk(0, n);
+  if (used !== support.length) throw new Error("support has hashes left over");
+  return root;
+}
+
+export function checkProof2(p, ctx) {
+  const fail = (why) => ({ result: "FAIL", why });
+  try {
+    if (!p || p.format !== "ibf-proof/2") return fail("format is not ibf-proof/2");
+    if (p.collection !== ctx.collection || p.release !== ctx.release) return fail("collection or release is not the verified one");
+    if (!HEX96.test(ctx.releaseRoot)) return fail("verified root is not 96 hex");
+    const n = p.leaf_count, rs = p.run_start, pcs = p.pieces;
+    if (!Number.isSafeInteger(n) || n < 1) return fail("leaf_count");
+    if (!Number.isSafeInteger(rs) || rs < 0 || !Array.isArray(pcs) || !pcs.length) return fail("run_start or pieces");
+    const end = rs + pcs.length; // index after the run
+    if (end > n) return fail("run runs past leaf_count");
+    if (p.before == null ? rs !== 0 : rs === 0) return fail("before must be null exactly when the run starts at leaf 0");
+    if (p.after == null ? end !== n : end === n) return fail("after must be null exactly when the run ends at the last leaf");
+    if (p.before && !p.before.piece) return fail("before must be a written piece");
+    if (!Array.isArray(p.support) || !p.support.every((x) => HEX96.test(x))) return fail("support must be 96-hex hashes");
+    const known = [], ids = [];
+    if (p.before) { known.push(pieceHash(p.before.piece)); ids.push(p.before.piece.id); }
+    for (const x of pcs) { known.push(pieceHash(x)); ids.push(x.id); }
+    let partial = false;
+    if (p.after) {
+      if (p.after.piece) { known.push(pieceHash(p.after.piece)); ids.push(p.after.piece.id); }
+      else if (HEX96.test(p.after.hidden ?? "")) { known.push(p.after.hidden); partial = true; }
+      else return fail("after must be a piece or {hidden}");
+    }
+    if (!ids.every((i) => typeof i === "string")) return fail("piece without id");
+    for (let i = 1; i < ids.length; i++) if (cmp(ids[i - 1], ids[i]) >= 0) return fail("ids not strictly ascending");
+    const lo = p.before ? rs - 1 : rs;
+    const plain = rebuild(n, lo, known, p.support);
+    if (boundRoot(n, plain) !== ctx.releaseRoot) return fail("root does not match the signed release root");
+    if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
+    const sel = p.selector;
+    if (sel?.prefix !== undefined) {
+      const under = (id) => id === sel.prefix || id.startsWith(sel.prefix + "/");
+      if (!pcs.every((x) => under(x.id))) return fail("a piece is outside the prefix");
+      if (p.before && under(p.before.piece.id)) return fail("before neighbour is inside the prefix");
+      if (p.after?.piece && under(p.after.piece.id)) return fail("after neighbour is inside the prefix");
+    } else if (Array.isArray(sel?.range) && sel.range.length === 2) {
+      if (pcs[0].id !== sel.range[0] || pcs[pcs.length - 1].id !== sel.range[1]) return fail("run does not start and end at the named ids");
+    } else return fail("selector missing");
+    return { result: partial ? "PARTIAL" : "PASS", why: "" };
+  } catch (e) {
+    return fail(e.message);
+  }
+}
+
+// ---- ibf-bundle/1: release shape, release_digest, ML-DSA-87 signature (context "ibf-release-v1"), pin, then the proof against the SIGNED root ----
+import { createPublicKey, verify as cverify } from "node:crypto";
+const hexBuf = (h) => Buffer.from(h, "hex");
+const b64u = (b) => b.toString("base64url");
+
+export function checkBundle(b, pin) {
+  const fail = (why) => ({ result: "FAIL", why });
+  try {
+    if (!b || b.format !== "ibf-bundle/1") return fail("bundle format wrong");
+    const rel = b.release, pk = b.publisher_key;
+    if (!rel || rel.format !== "ibf-release/1" || rel.sig_alg !== "ML-DSA-87") return fail("release shape");
+    if (!HEX96.test(rel.release_root ?? "")) return fail("release_root is not 96 hex");
+    if (!pk || pk.format !== "ibf-publisher-key/1" || !Array.isArray(pk.keys) || !pk.keys.length) return fail("publisher key history shape");
+    if (rel.publisher !== pk.publisher) return fail("release publisher is not the key history's publisher");
+    const fps = new Set();
+    for (const k of pk.keys) {
+      if (H_raw(hexBuf(k.public_key)) !== k.fingerprint) return fail("fingerprint is not SHA3-384 of the public key");
+      if (fps.has(k.fingerprint)) return fail("key repeated in history");
+      fps.add(k.fingerprint);
+    }
+    if (typeof b.release_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.release_sig)) return fail("release_sig is not 9254 lowercase hex");
+    const digest = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_RELEASE_v1"), Buffer.from(jcsStr(rel), "utf8")])).digest();
+    const sig = hexBuf(b.release_sig.trim());
+    const asserted = rel.rights_claim?.asserted_at;
+    let signer = null;
+    for (const k of pk.keys) {
+      const pub = createPublicKey({ key: { kty: "AKP", alg: "ML-DSA-87", pub: b64u(hexBuf(k.public_key)) }, format: "jwk" });
+      if (cverify(null, digest, { key: pub, context: Buffer.from("ibf-release-v1") }, sig)) { signer = k; break; }
+    }
+    if (!signer) return fail("signature does not verify under any key in the history");
+    if (signer.revocation && asserted >= signer.revocation.revoked_at) return fail("signing key was revoked at or before asserted_at");
+    if (pin !== null && pin !== undefined) { if (!fps.has(pin)) return fail("pin is not a key in the history"); }
+    const ctx = { releaseRoot: rel.release_root, collection: rel.collection, release: rel.release };
+    const pr = b.proof?.format === "ibf-proof/2" ? checkProof2(b.proof, ctx) : b.proof?.format === "ibf-proof/1" ? checkProof1(b.proof, ctx) : fail("proof format");
+    if (pr.result === "FAIL") return pr;
+    if (pin === null || pin === undefined) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin)" };
+    return pr;
+  } catch (e) { return fail(e.message); }
+}
+const H_raw = (buf) => createHash("sha3-384").update(buf).digest("hex");
+
+/** ibf-proof/1: one piece with its sibling path (SEALING.md section 6). */
+export function checkProof1(p, ctx) {
+  const fail = (why) => ({ result: "FAIL", why });
+  try {
+    if (p.format !== "ibf-proof/1") return fail("format");
+    if (p.collection !== ctx.collection || p.release !== ctx.release) return fail("collection or release is not the verified one");
+    const n = p.leaf_count, i = p.leaf_index;
+    const leaf = p.piece ? pieceHash(p.piece) : undefined;
+    if (p.h !== leaf || p.piece_id !== p.piece?.id) return fail("h or piece_id does not match the piece");
+    const path = p.siblings;
+    if (!Number.isSafeInteger(n) || n < 1 || !Number.isSafeInteger(i) || i < 0 || i >= n || !HEX96.test(leaf ?? "") || !Array.isArray(path)) return fail("proof/1 shape");
+    let r = leafHash(leaf), f = i, s = n - 1;
+    for (const q of path) {
+      if (!HEX96.test(q) || s === 0) return fail("path too long or malformed");
+      if (f % 2 === 1 || f === s) { r = nodeHash(q, r); if (f % 2 === 0) while (f % 2 === 0 && f !== 0) { f = Math.floor(f / 2); s = Math.floor(s / 2); } }
+      else r = nodeHash(r, q);
+      f = Math.floor(f / 2); s = Math.floor(s / 2);
+    }
+    if (s !== 0) return fail("path too short");
+    return boundRoot(n, r) === ctx.releaseRoot ? { result: "PASS", why: "" } : fail("root mismatch");
+  } catch (e) { return fail(e.message); }
+}
