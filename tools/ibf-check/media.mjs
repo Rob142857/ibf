@@ -161,8 +161,8 @@ export function checkMedia(mediaType, bytes) {
 }
 export const supportedTypes = () => Object.keys(TYPES);
 
-// Conformance classes (Vesta, 17 Dec): a checker may claim "text+images" without claiming video. Each media type sits in exactly one class.
-// Letters follow Jacinta's v0.3 draft: T text and images, A audio, V video, D document (PDF/A-1b/2b only), M model (glb, optional).
+// Conformance classes: a checker may claim "text+images" without claiming video. Each media type sits in exactly one class.
+// Letters follow the v0.3 draft: T text and images, A audio, V video, D document (PDF/A-1b/2b only), M model (glb, optional).
 export const CLASS_OF = {
   "image/png": "T", "image/jpeg": "T", "image/webp": "T", "text/csv": "T", "text/tab-separated-values": "T", "application/json": "T",
   "audio/flac": "A", "audio/ogg": "A", "audio/wav": "A", "audio/mpeg": "A",

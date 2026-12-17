@@ -28,7 +28,7 @@ node --test tools/ibf-check/test/ibf-check.test.mjs tools/ibf-check/test/ibf-che
 Expect 41 pass, 0 fail. The sample book must pass first. Then 26 broken copies must each be caught. Each copy breaks one thing.
 
 ## Profiles
-The checker reads `profile` in `book.json`. `page-image-book/1` is the default (every leaf has a page image). `text-book/1` has no page images: `images.json` and `media/` must be absent, a leaf must not carry `image`, `width`, `height` or `box` (K1, K2, K7 inverted), and the K9 leaf form has no `image`. Its seal proves the lines are unchanged since sealing, not that they match any picture. The profile text is Jacinta's draft; the leaf-form for K9 waits for the sealer's confirmation.
+The checker reads `profile` in `book.json`. `page-image-book/1` is the default (every leaf has a page image). `text-book/1` has no page images: `images.json` and `media/` must be absent, a leaf must not carry `image`, `width`, `height` or `box` (K1, K2, K7 inverted), and the K9 leaf form has no `image`. Its seal proves the lines are unchanged since sealing, not that they match any picture. The leaf form used by K9 for this profile is the one the sealer writes.
 
 ## What the rules check
 K1 layout. K2 every file fits its schema. K3 text is NFC and each line is its words joined by one space. K4 ids: grammar, unique, parents exist, digit width. K5 counts match. K6 layers: valid, anchors exist, a correction's `before` text really is in the line (as-printed books). K7 images. K8 search chunks (a chunk may not be more visible than its source). K9 seal manifest piece hashes (SHA3-384 over JCS). K10 edition record and ISBN check digit. K11 a public export holds nothing non-public.

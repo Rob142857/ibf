@@ -3,3 +3,4 @@ www/
 node_modules/
 verify/ibf-check.mjs
 verify/_test/
+.wrangler/
