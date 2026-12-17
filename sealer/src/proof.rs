@@ -80,6 +80,10 @@ fn piece_by_id<'a>(pieces: &'a std::collections::BTreeMap<String, Value>, id: &s
 
 /// A run of public pieces named by `from`..=`to` (ids in byte order), or by one `prefix`
 /// (the id itself and everything below it, so a leaf and all its lines).
+/// Work caps for a range proof (red-team DOS): a checker never does unbounded work for attacker-supplied lists.
+pub const MAX_PROOF_PIECES: usize = 20_000;
+pub const MAX_PROOF_SUPPORT: usize = 256;
+
 pub enum Select<'a> {
     Range(&'a str, &'a str),
     Prefix(&'a str),
@@ -175,6 +179,9 @@ pub fn check_range_proof(proof: &Value, trusted_root: &str, expect: Option<(&str
     let count = proof["leaf_count"].as_u64().ok_or_else(|| f("leaf_count missing"))? as usize;
     let start = proof["run_start"].as_u64().ok_or_else(|| f("run_start missing"))? as usize;
     let run = proof["pieces"].as_array().ok_or_else(|| f("pieces missing"))?;
+    if run.len() > MAX_PROOF_PIECES || proof["support"].as_array().map(|a| a.len()).unwrap_or(0) > MAX_PROOF_SUPPORT {
+        return Err(f("the proof is larger than this checker accepts (pieces or support list too long)"));
+    }
     if run.is_empty() {
         return Err(f("the run has no pieces"));
     }

@@ -153,6 +153,22 @@ fn write_json(v: &serde_json::Value, out: Option<PathBuf>) -> Result<(), String>
     }
 }
 
+/// Exit code 4: a file whose `format` names a version this tool does not know. Never PASS, never a plain FAIL.
+const UNKNOWN_VERSION: u8 = 4;
+
+fn unknown_version(v: &serde_json::Value, known: &[&str]) -> Option<String> {
+    let f = v.get("format")?.as_str()?;
+    let family = f.rsplit_once('/').map(|(a, _)| a)?;
+    if known.contains(&f) {
+        return None;
+    }
+    if known.iter().any(|k| k.rsplit_once('/').map(|(a, _)| a) == Some(family)) {
+        Some(f.to_string())
+    } else {
+        None
+    }
+}
+
 /// What was cited. Anything given must match the proof (and the signed release and edition record), or the check FAILS.
 #[derive(clap::Args, Debug, Default)]
 struct ExpectArgs {
@@ -235,6 +251,16 @@ fn run(cli: Cli) -> Result<u8, String> {
         }
         Cmd::Verify { path, pin, key_history, seal_only, no_media, gated_salts, json } => {
             let pkg = Package::open(&path)?;
+            for (f, known) in [("seal/release.json", ["ibf-release/1"]), ("seal/manifest.json", ["ibf-manifest/1"])] {
+                if let Some(raw) = pkg.read(f) {
+                    if let Ok(v) = ibf_seal::canon::parse_strict(&raw) {
+                        if let Some(u) = unknown_version(&v, &known) {
+                            println!("UNKNOWN VERSION: {f} is {u}; this tool reads {}. It says nothing about whether the package is good.", known[0]);
+                            return Ok(UNKNOWN_VERSION);
+                        }
+                    }
+                }
+            }
             let salts = match gated_salts {
                 Some(p) => Some(seal::salts_map(&read_json(&p)?)?),
                 None => None,
@@ -320,6 +346,14 @@ fn run(cli: Cli) -> Result<u8, String> {
         }
         Cmd::VerifyBundle { bundle: bf, pin, key_history, expect } => {
             let b = read_json(&bf)?;
+            if let Some(u) = unknown_version(&b, &["ibf-bundle/1"]) {
+                println!("UNKNOWN VERSION: this bundle is {u}; this tool reads ibf-bundle/1. It says nothing about whether the bundle is good.");
+                return Ok(UNKNOWN_VERSION);
+            }
+            if let Some(u) = unknown_version(&b["proof"], &["ibf-proof/1", "ibf-proof/2"]).or_else(|| unknown_version(&b["release"], &["ibf-release/1"])) {
+                println!("UNKNOWN VERSION: the bundle holds {u}, which this tool does not read.");
+                return Ok(UNKNOWN_VERSION);
+            }
             let kh = match key_history {
                 Some(f) => Some(read_json(&f)?),
                 None => None,
@@ -349,6 +383,10 @@ fn run(cli: Cli) -> Result<u8, String> {
                 return Err("--expect-edition and --expect-digest need a bundle (verify-bundle): a bare proof carries no edition".into());
             }
             let p = read_json(&pf)?;
+            if let Some(u) = unknown_version(&p, &["ibf-proof/1", "ibf-proof/2"]) {
+                println!("UNKNOWN VERSION: this proof is {u}; this tool reads ibf-proof/1 and ibf-proof/2. It says nothing about whether the proof is good.");
+                return Ok(UNKNOWN_VERSION);
+            }
             let (trusted, expect): (String, Option<(String, String)>) = match (root, package) {
                 (Some(r), None) => (r, None),
                 (None, Some(pk)) => {

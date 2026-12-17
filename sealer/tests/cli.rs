@@ -223,3 +223,29 @@ fn cli_range_proof_and_one_file_bundle() {
     // the bundle is small: no package, no images
     assert!(std::fs::metadata(&bf).unwrap().len() < 120_000);
 }
+
+#[test]
+fn cli_unknown_version_is_exit_4_never_pass_or_plain_fail() {
+    let d = tempfile::tempdir().unwrap();
+    let w = |name: &str, body: &str| {
+        let p = d.path().join(name);
+        std::fs::write(&p, body).unwrap();
+        p
+    };
+    let proof = w("p.json", r#"{"format":"ibf-proof/9"}"#);
+    let r = run(&["verify-proof", proof.to_str().unwrap(), "--root", &"a".repeat(96)]);
+    assert_eq!(r.status.code(), Some(4), "{}", out(&r));
+    assert!(out(&r).contains("UNKNOWN VERSION"));
+    let bundle = w("b.json", r#"{"format":"ibf-bundle/2"}"#);
+    let r = run(&["verify-bundle", bundle.to_str().unwrap()]);
+    assert_eq!(r.status.code(), Some(4), "{}", out(&r));
+    let inner = w("b2.json", r#"{"format":"ibf-bundle/1","proof":{"format":"ibf-proof/3"},"release":{}}"#);
+    assert_eq!(run(&["verify-bundle", inner.to_str().unwrap()]).status.code(), Some(4));
+    // a package whose release payload is a version this tool does not read
+    let pkg = d.path().join("pkg");
+    copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ani-sample"), &pkg);
+    std::fs::create_dir_all(pkg.join("seal")).unwrap();
+    std::fs::write(pkg.join("seal/release.json"), r#"{"format":"ibf-release/2"}"#).unwrap();
+    let r = run(&["verify", pkg.to_str().unwrap()]);
+    assert_eq!(r.status.code(), Some(4), "{}", out(&r));
+}
