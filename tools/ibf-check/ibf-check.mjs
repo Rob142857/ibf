@@ -96,6 +96,16 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
   if (!existsSync(P("book.json"))) return [{ rule: "K1", ok: false, what: "book.json missing", piece: "" }];
   const book = readJson(P("book.json"));
   const coll = book.collection || "";
+  // Profile text-book/1: same format, no page images (profile draft 17 Dec 2026). Until the shipped schemas list it, the same
+  // change is made in memory: book.schema accepts the profile, and the leaf schema loses `image` (leaf-text.schema.json if present).
+  const isText = book.profile === "text-book/1";
+  if (isText) {
+    if (S.book?.properties?.profile?.const === "page-image-book/1") S.book = { ...S.book, properties: { ...S.book.properties, profile: { enum: ["page-image-book/1", "text-book/1"] } } };
+    if (!S["leaf-text"] && S.leaf) {
+      const { image, width, height, ...props } = S.leaf.properties;
+      S["leaf-text"] = { ...S.leaf, required: S.leaf.required.filter((k) => k !== "image"), properties: props };
+    }
+  }
   let e = val("book", book);
   add("K2", !e.length, "book.json: " + e.slice(0, 3).join("; "), "book.json");
 
@@ -108,7 +118,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
   for (const f of files) {
     const n = f.slice(0, -6);
     for (const r of readJsonl(join(pdir, f))) {
-      const er = val(r.kind === "leaf" ? "leaf" : "line", r);
+      const er = val(r.kind === "leaf" ? (isText ? "leaf-text" : "leaf") : "line", r);
       add("K2", !er.length, er.slice(0, 2).join("; "), r.id || f);
       const rid = r.id || "";
       if (!ID_RE.test(rid)) add("K4", false, "id does not match the grammar exactly (no trailing characters)", rid);
@@ -188,7 +198,13 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
 
   // images
   const ip = P(book.files?.images || "images.json");
-  if (existsSync(ip)) {
+  if (isText) {
+    // text-book/1: B7t. No images.json, no media, no `image`/`width`/`height`/`box` on a leaf; K1 and K7 are inverted.
+    add("K1", !existsSync(P("images.json")) && !existsSync(P("media")) && !book.files?.images, "text-book/1 must not have images.json, media/ or files.images");
+    const bad = Object.values(leaves).filter((l) => "image" in l || "width" in l || "height" in l || "box" in l).map((l) => l.id);
+    add("K7", !bad.length, `text-book/1 leaf carries image data (B7t): ${bad.slice(0, 5).join(", ")}`);
+    add("K7", !existsSync(ip), "text-book/1 must not have an images file");
+  } else if (existsSync(ip)) {
     const im = readJson(ip);
     e = val("images", im);
     add("K7", !e.length, e.slice(0, 2).join("; "), "images.json");
@@ -241,7 +257,7 @@ export function check(pkg, schemaDir = process.env.IBF_SCHEMAS || DEFAULT_SCHEMA
       let piece;
       if (leaves[p.id]) {
         const l = leaves[p.id];
-        piece = { id: p.id, kind: "leaf", printed_page: l.printed_page, image: { media_type: l.image.media_type, sha3_384: l.image.sha3_384, bytes: l.image.bytes, source_sha256: l.image.source_sha256 ?? "" } };
+        piece = isText ? { id: p.id, kind: "leaf", printed_page: l.printed_page } : { id: p.id, kind: "leaf", printed_page: l.printed_page, image: { media_type: l.image.media_type, sha3_384: l.image.sha3_384, bytes: l.image.bytes, source_sha256: l.image.source_sha256 ?? "" } };
       } else if (lines[p.id]) {
         const l = lines[p.id];
         piece = { id: p.id, kind: "line", zone: l.zone, text: l.text };
