@@ -39,7 +39,7 @@ schema('book', 'IBF book manifest (book.json)', {
   'format': {'const': 'ibf/0.2'}, 'collection': R('collection_id'), 'title': S,
   'authors': {'type': 'array', 'items': {'type': 'object', 'required': ['name', 'role'], 'additionalProperties': False,
      'properties': {'name': S, 'role': {'enum': ['author', 'editor', 'translator', 'introduction', 'commentary', 'other']}}}},
-  'profile': {'const': 'page-image-book/1'}, 'release': R('release_tag'),
+  'profile': {'enum': ['page-image-book/1', 'text-book/1']}, 'release': R('release_tag'),
   'text_basis': {'enum': ['as-printed', 'corrected'], 'description': 'What every line `text` in pieces/ is: the text as printed (never changed; corrections are a layer) or the text after corrections. The seal covers `text`, so this MUST be stated.'},
   'language': {'type': 'array', 'items': S, 'description': 'BCP 47 tags of the text, e.g. ["en","egy"]'},
   'licence': S, 'visibility': R('visibility'),
@@ -69,6 +69,13 @@ schema('leaf', 'IBF leaf record', {
    'image': {'type': 'object', 'additionalProperties': False, 'required': ['media_type', 'sha3_384', 'bytes'], 'properties': {
       'media_type': {'enum': ['image/webp', 'image/png', 'image/jpeg']}, 'sha3_384': R('hex96'), 'bytes': {'type': 'integer', 'minimum': 1},
       'source_sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}}}}, ['leaf_id', 'hex96', 'visibility'])
+# 2b leaf record for the text-only profile text-book/1: no image, no scan data at all
+schema('leaf-text', 'IBF leaf record (profile text-book/1: no image)', {
+ 'type': 'object', 'additionalProperties': False,
+ 'required': ['id', 'kind', 'printed_page'],
+ 'properties': {'id': R('leaf_id'), 'kind': {'const': 'leaf'}, 'printed_page': {'type': 'string', 'description': 'As printed ("342", "xiv", ""); not the scan sequence.'},
+   'visibility': R('visibility'), 'status': {'enum': ['live', 'withdrawn']},
+   'review': {'enum': ['reviewed', 'partial', 'unreviewed']}}}, ['leaf_id', 'visibility'])
 # 3 line record
 schema('line', 'IBF line record (with optional words)', {
  'type': 'object', 'additionalProperties': False, 'required': ['id', 'kind', 'zone', 'text'],

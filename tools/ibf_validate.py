@@ -26,7 +26,7 @@ def check(pkg):
     def add(rule, ok, msg='', piece=''): R.append((rule, bool(ok), msg, piece))
     P = lambda *a: os.path.join(pkg, *a)
     if not os.path.isfile(P('book.json')): return [('K1', False, 'book.json missing', '')]
-    book = load(P('book.json')); coll = book.get('collection', '')
+    book = load(P('book.json')); coll = book.get('collection', ''); TEXT = book.get('profile') == 'text-book/1'   # text-book/1: no images (see text-book-1 profile)
     e = val('book', book); add('K2', not e, 'book.json: ' + '; '.join(e[:3]), 'book.json')
     # pieces
     leaves, lines, words, ids = {}, {}, {}, set()
@@ -37,7 +37,7 @@ def check(pkg):
     for f in files:
         recs = jsonl(f); n = os.path.basename(f)[:-6]
         for r in recs:
-            sch = 'leaf' if r.get('kind') == 'leaf' else 'line'
+            sch = ('leaf-text' if TEXT else 'leaf') if r.get('kind') == 'leaf' else 'line'
             er = val(sch, r); add('K2', not er, '; '.join(er[:2]), r.get('id', f))
             rid = r.get('id', '')
             if not ID_RE.fullmatch(rid): add('K4', False, 'id does not match the grammar exactly (no trailing characters)', rid)
@@ -108,7 +108,10 @@ def check(pkg):
             if book.get('visibility') == 'public' and r.get('visibility', 'public') != 'public': add('K11', False, 'non-public entity in a public export', r.get('id', ''))
     # images
     ip = P(book.get('files', {}).get('images', 'images.json'))
-    if os.path.isfile(ip):
+    if TEXT:   # B7t / K7 inverted: a text-only book has no images.json, no media folder and no image or box on any record
+        add('K7', not os.path.exists(ip) and not os.path.isdir(P('media')) and 'images' not in book.get('files', {}), 'text-book/1 must have no images.json, no media/ and no files.images')
+        add('K7', not any('image' in l for l in leaves.values()) and not any('box' in l for l in lines.values()), 'text-book/1: a leaf has image, or a line has box')
+    elif os.path.isfile(ip):
         im = load(ip); er = val('images', im); add('K7', not er, '; '.join(er[:2]), 'images.json')
         have = {k for k in im.get('leaves', {})}; need = {l.split('/')[1] for l in leaves}
         add('K7', need <= have, 'leaves without an image entry: %s' % sorted(need - have)[:5])
@@ -145,7 +148,7 @@ def check(pkg):
         for p in pub:
             rid = p['id']
             if rid in leaves:
-                l = leaves[rid]; piece = {'id': rid, 'kind': 'leaf', 'printed_page': l['printed_page'], 'image': {'media_type': l['image']['media_type'], 'sha3_384': l['image']['sha3_384'], 'bytes': l['image']['bytes'], 'source_sha256': l['image'].get('source_sha256', '')}}
+                l = leaves[rid]; piece = {'id': rid, 'kind': 'leaf', 'printed_page': l['printed_page']} if 'image' not in l else {'id': rid, 'kind': 'leaf', 'printed_page': l['printed_page'], 'image': {'media_type': l['image']['media_type'], 'sha3_384': l['image']['sha3_384'], 'bytes': l['image']['bytes'], 'source_sha256': l['image'].get('source_sha256', '')}}
             elif rid in lines:
                 l = lines[rid]; piece = {'id': rid, 'kind': 'line', 'zone': l['zone'], 'text': l['text']}
             else: add('K9', False, 'sealed id not in pieces', rid); continue

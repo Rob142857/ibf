@@ -90,7 +90,10 @@
    }
   },
   "profile": {
-   "const": "page-image-book/1"
+   "enum": [
+    "page-image-book/1",
+    "text-book/1"
+   ]
   },
   "release": {
    "$ref": "#/$defs/release_tag"

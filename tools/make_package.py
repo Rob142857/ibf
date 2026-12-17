@@ -15,7 +15,7 @@ import argparse, glob, hashlib, json, os, re, shutil, unicodedata
 ap = argparse.ArgumentParser()
 for a in ('source', 'out', 'collection', 'title', 'author', 'licence', 'cite'): ap.add_argument('--' + a, required=True)
 ap.add_argument('--release', default='r1'); ap.add_argument('--visibility', default='public', choices=['public', 'plan', 'private'])
-ap.add_argument('--lang', default='en'); ap.add_argument('--copy-images', action='store_true', help='copy images into media/ (bundle form)')
+ap.add_argument('--lang', default='en'); ap.add_argument('--text-only', action='store_true', help='profile text-book/1: no images, no images.json (a text-only book)'); ap.add_argument('--copy-images', action='store_true', help='copy images into media/ (bundle form)')
 A = ap.parse_args()
 sha3 = lambda b: hashlib.sha3_384(b).hexdigest()
 def w(path, obj, lines=False):
@@ -40,27 +40,28 @@ for t in txts:
 lw = 2 if maxlines <= 99 else 3
 img_index, n_lines, chunks = {}, 0, []
 for n, printed, recs in parsed:
-    img = [p for e in ('webp', 'png', 'jpg') for p in glob.glob(os.path.join(A.source, n + '.' + e))]
-    assert img, 'no image for page ' + n
-    data = open(img[0], 'rb').read(); ext = os.path.splitext(img[0])[1][1:]
+    img = [] if A.text_only else [p for e in ('webp', 'png', 'jpg') for p in glob.glob(os.path.join(A.source, n + '.' + e))]
+    assert img or A.text_only, 'no image for page ' + n
+    if img: data = open(img[0], 'rb').read(); ext = os.path.splitext(img[0])[1][1:]
     leaf_id = '%s/%s' % (A.collection, n)
-    leaf = {'id': leaf_id, 'kind': 'leaf', 'printed_page': printed, 'image': {'media_type': {'webp': 'image/webp', 'png': 'image/png', 'jpg': 'image/jpeg'}[ext], 'sha3_384': sha3(data), 'bytes': len(data)}}
+    leaf = {'id': leaf_id, 'kind': 'leaf', 'printed_page': printed} if A.text_only else {'id': leaf_id, 'kind': 'leaf', 'printed_page': printed, 'image': {'media_type': {'webp': 'image/webp', 'png': 'image/png', 'jpg': 'image/jpeg'}[ext], 'sha3_384': sha3(data), 'bytes': len(data)}}
     rows = [leaf]
     for i, (zone, text) in enumerate(recs, 1):
         lid = '%s/%s%0*d' % (leaf_id, zone, lw, i)
         rows.append({'id': lid, 'kind': 'line', 'zone': zone, 'text': text}); n_lines += 1
         chunks.append({'id': '%s/c/%s-%s%0*d' % (A.collection, n, zone, lw, i), 'unit': 'text', 'anchors': [lid], 'text': text, 'layer': 'base', 'visibility': A.visibility, 'licence': A.licence})
     w('pieces/%s.jsonl' % n, rows, lines=True)
-    rel = 'media/%s.%s' % (n, ext) if A.copy_images else os.path.basename(img[0])
-    if A.copy_images: os.makedirs(os.path.join(A.out, 'media'), exist_ok=True); shutil.copy(img[0], os.path.join(A.out, rel))
-    img_index[n] = {'file': rel}
-w('images.json', {'collection': A.collection, 'visibility': A.visibility, 'leaves': img_index})
+    if img:
+        rel = 'media/%s.%s' % (n, ext) if A.copy_images else os.path.basename(img[0])
+        if A.copy_images: os.makedirs(os.path.join(A.out, 'media'), exist_ok=True); shutil.copy(img[0], os.path.join(A.out, rel))
+        img_index[n] = {'file': rel}
+if not A.text_only: w('images.json', {'collection': A.collection, 'visibility': A.visibility, 'leaves': img_index})
 w('search/chunks.jsonl', chunks, lines=True)
 open(os.path.join(A.out, 'recipes.log'), 'w').write('')
 w('lexicon/entities.jsonl', [], lines=True)
-w('book.json', {'format': 'ibf/0.2', 'collection': A.collection, 'title': A.title, 'authors': [{'name': A.author, 'role': 'author'}], 'profile': 'page-image-book/1',
+w('book.json', {'format': 'ibf/0.2', 'collection': A.collection, 'title': A.title, 'authors': [{'name': A.author, 'role': 'author'}], 'profile': 'text-book/1' if A.text_only else 'page-image-book/1',
   'text_basis': 'as-printed', 'release': A.release, 'language': [A.lang], 'licence': A.licence, 'visibility': A.visibility,
   'cite': {'template': A.cite}, 'zones_used': sorted({z for _, _, r in parsed for z, _ in r}), 'digit_width': {'leaf': 4, 'line': lw},
   'counts': {'leaves': len(parsed), 'lines': n_lines}, 'layers': [],
-  'files': {'pieces': 'pieces/', 'lexicon': 'lexicon/entities.jsonl', 'images': 'images.json', 'search_chunks': 'search/chunks.jsonl', 'recipes_log': 'recipes.log'}})
+  'files': dict({'pieces': 'pieces/', 'lexicon': 'lexicon/entities.jsonl', 'search_chunks': 'search/chunks.jsonl', 'recipes_log': 'recipes.log'}, **({} if A.text_only else {'images': 'images.json'}))})
 print('made %s: %d leaves, %d lines. Next: python tools/ibf_validate.py %s' % (A.out, len(parsed), n_lines, A.out))

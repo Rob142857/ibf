@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://ibf.invalid/v0.2/leaf-text.schema.json",
+ "title": "IBF leaf record (profile text-book/1: no image)",
+ "$defs": {
+  "leaf_id": {
+   "type": "string",
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/[0-9]{4,6}$"
+  },
+  "visibility": {
+   "type": "string",
+   "enum": [
+    "public",
+    "plan",
+    "private"
+   ]
+  }
+ },
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "id",
+  "kind",
+  "printed_page"
+ ],
+ "properties": {
+  "id": {
+   "$ref": "#/$defs/leaf_id"
+  },
+  "kind": {
+   "const": "leaf"
+  },
+  "printed_page": {
+   "type": "string",
+   "description": "As printed (\"342\", \"xiv\", \"\"); not the scan sequence."
+  },
+  "visibility": {
+   "$ref": "#/$defs/visibility"
+  },
+  "status": {
+   "enum": [
+    "live",
+    "withdrawn"
+   ]
+  },
+  "review": {
+   "enum": [
+    "reviewed",
+    "partial",
+    "unreviewed"
+   ]
+  }
+ }
+}
