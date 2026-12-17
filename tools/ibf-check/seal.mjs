@@ -141,8 +141,8 @@ function hasBytes(u8, pat) {
   }
   return false;
 }
-const parse = (bytes, what, rule, allowFloat = false) => {
-  try { return strictParse(bytes, { maxBytes: 20 * 1048576, allowFloat }); } catch (e) { throw fail(rule, "-", `${what} is not valid JSON: ${e.message}`); }
+const parse = (bytes, what, rule) => {
+  try { return strictParse(bytes, { maxBytes: 20 * 1048576 }); } catch (e) { throw fail(rule, "-", `${what} is not valid JSON: ${e.message}`); }
 };
 function onlyKeys(v, required, optional, what, rule) {
   if (!isObj(v)) throw fail(rule, "-", `${what} is not an object`);
@@ -165,7 +165,7 @@ function strictSigHex(raw) {
   if (!/^[0-9a-f]{9254}$/.test(t)) throw "must be 9254 lowercase hex characters";
   return t;
 }
-const text = (bytes, what, rule) => { try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw fail(rule, "-", `${what} is not text`); } };
+const text = (bytes, what, rule) => { try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { throw fail(rule, "-", `${what} is not text`); } };
 
 function checkReleaseShape(r) {
   onlyKeys(r, ["format", "publisher", "collection", "release", "count", "release_root", "manifest_hash", "prev_release_root", "sig_alg", "text_basis", "rights_claim"], ["embeddings_manifest_hash"], "release", "S0");
@@ -203,19 +203,19 @@ function parseHist(kf, caps) {
     if (!isUtcTime(k.valid_from)) throw f("a key entry valid_from is not a UTC time");
     if (i > 0) {
       if (k.valid_from < h.valid_from[i - 1]) throw f("valid_from goes backwards in the history");
-      if (!k.endorsement) throw f(`key ${fp.slice(0, 16)} has no endorsement by the key before it`);
+      if (!("endorsement" in k)) throw f(`key ${fp.slice(0, 16)} has no endorsement by the key before it`);
       onlyKeys(k.endorsement, ["by", "signature"], [], "endorsement", "S3");
       if (k.endorsement.by !== h.fps[i - 1]) throw f("an endorsement is not by the previous key");
       let sig; try { sig = fromHex(k.endorsement.signature); } catch { sig = new Uint8Array(0); }
       const msg = cat(utf8("IBF_KEYROTATE_v1"), utf8(`${h.publisher}|${h.fps[i - 1]}|${k.valid_from}|`), pk);
       if (!mlv(h.pks[i - 1], "ibf-key-rotate-v1", msg, sig)) throw f(`the endorsement of key ${fp.slice(0, 16)} does not verify`);
-    } else if (k.endorsement) throw f("the first key cannot carry an endorsement");
+    } else if ("endorsement" in k) throw f("the first key cannot carry an endorsement");
     h.pks.push(k.public_key.toLowerCase());
     h.fps.push(fp);
     h.valid_from.push(k.valid_from);
   });
   kf.keys.forEach((k, i) => {
-    if (!k.revocation) return;
+    if (!("revocation" in k)) return;
     onlyKeys(k.revocation, ["revoked_at", "signature"], [], "revocation", "S3");
     const at = k.revocation.revoked_at;
     if (!isUtcTime(at)) throw f("revoked_at is not a UTC time");
@@ -281,7 +281,7 @@ function sealedPiece(rec, collection, image, textOnly) {
 function loadBook(F) {
   const b = F.get("book.json");
   if (!b) throw fail("S0", "-", "book.json is missing");
-  const book = parse(b, "book.json", "S0", true);
+  const book = parse(b, "book.json", "S0");
   if (!isObj(book) || typeof book.collection !== "string" || !isCollection(book.collection)) throw fail("S0", "-", "book.json collection is not a valid collection id");
   if (typeof book.release !== "string" || !isReleaseTag(book.release)) throw fail("S0", "-", "book.json release is not a valid release tag");
   if (book.text_basis !== "as-printed" && book.text_basis !== "corrected") throw fail("S0", "-", "book.json text_basis must be as-printed or corrected");
@@ -295,7 +295,7 @@ function loadPieces(F, book, noMedia, caps) {
   else if (book.profile === "text-book/1") textOnly = true;
   else throw fail("S0", "-", `book.json profile ${JSON.stringify(book.profile)} is not page-image-book/1 or text-book/1`);
   if (textOnly && (F.has("images.json") || [...F.keys()].some((k) => k.startsWith("media/")))) throw fail("S1", "-", "a text-book/1 package must have no images.json and no media/ (K1)");
-  const images = F.has("images.json") ? parse(F.get("images.json"), "images.json", "S1", true) : null;
+  const images = F.has("images.json") ? parse(F.get("images.json"), "images.json", "S1") : null;
   const out = new Map();
   const files = [...F.keys()].filter((k) => k.startsWith("pieces/") && k.endsWith(".jsonl")).sort();
   if (!files.length) throw fail("S1", "-", "no pieces/*.jsonl files in the package");
@@ -303,16 +303,17 @@ function loadPieces(F, book, noMedia, caps) {
     const stem = f.slice("pieces/".length, -".jsonl".length);
     const txt = text(F.get(f), f, "S1");
     for (const line of txt.split("\n")) {
-      if (!line.trim()) continue;
+      if (!line.replace(/[ \t\r]/g, "")) continue; // only JSON whitespace; a lone U+FEFF line is NOT blank (Rust trim keeps it)
       let rec;
-      try { rec = strictParse(line, { maxBytes: 20 * 1048576, allowFloat: true }); } catch (e) { throw fail("S1", "-", `${f}: not valid JSON: ${e.message}`); }
+      try { rec = strictParse(line, { maxBytes: 20 * 1048576 }); } catch (e) { throw fail("S1", "-", `${f}: not valid JSON: ${e.message}`); }
       const id = isObj(rec) && typeof rec.id === "string" ? rec.id : "-";
       const pid = parsePieceId(id);
       if (!pid) throw fail("S1", id, "id does not follow the id grammar");
       if (pid.leaf !== stem) throw fail("S1", id, `piece is in ${f} but its leaf is ${pid.leaf}`);
       let image = null;
       if (pid.kind === "leaf" && !textOnly) {
-        const rel = images?.leaves?.[pid.leaf]?.file;
+        const ent = isObj(images) && isObj(images.leaves) ? images.leaves[pid.leaf] : undefined;
+        const rel = isObj(ent) ? ent.file : undefined;
         let data = null;
         if (typeof rel === "string") {
           const bad = safeRelPath(rel);

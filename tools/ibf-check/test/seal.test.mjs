@@ -224,3 +224,24 @@ test("scale: about 6,100 pieces check in well under a second of CPU", () => {
   assert.ok(ms < 3000, "took " + ms + " ms");
   console.log("  6,103 pieces:", ms, "ms");
 });
+
+test("review findings: BOM, float in an integer field, FEFF line, null endorsement or revocation, array images.leaves all FAIL", { skip }, () => {
+  const F = loadDir(SAMPLE);
+  const key = JSON.parse(td.decode(F.get("seal/publisher-key.json")));
+  const bom = Uint8Array.of(0xef, 0xbb, 0xbf);
+  const run = (mut, k = key) => { const m = clone(F); mut(m); return verifySeal(m, k); };
+  const pf = [...F.keys()].find((k) => k.startsWith("pieces/"));
+  assert.equal(verifySeal(F, key).result, "PASS");
+  assert.equal(run((m) => m.set("seal/release.sig", cat(bom, m.get("seal/release.sig")))).result, "FAIL", "BOM on sig");
+  assert.equal(run((m) => m.set("seal/editions/ani-1913-v2.r1.sig", cat(bom, m.get("seal/editions/ani-1913-v2.r1.sig")))).result, "FAIL", "BOM on edition sig");
+  assert.equal(run((m) => m.set(pf, cat(bom, m.get(pf)))).result, "FAIL", "BOM on pieces file");
+  assert.equal(run((m) => m.set(pf, cat(bom, te.encode("\n"), m.get(pf)))).result, "FAIL", "FEFF-only line");
+  assert.equal(run((m) => m.set(pf, te.encode(td.decode(m.get(pf)).replace(/"bytes": (\d+)/, '"bytes": $1.0')))).result, "FAIL", "float bytes");
+  const k0 = (f) => { const k = JSON.parse(JSON.stringify(key)); f(k); return k; };
+  const withKey = (k) => { const m = clone(F); m.set("seal/publisher-key.json", te.encode(JSON.stringify(k))); return verifySeal(m, k); };
+  assert.equal(withKey(k0((k) => { k.keys[0].endorsement = null; })).result, "FAIL", "null endorsement on first key");
+  assert.equal(withKey(k0((k) => { k.keys[0].revocation = null; })).result, "FAIL", "null revocation");
+  const img = JSON.parse(td.decode(F.get("images.json")));
+  const arr = []; arr[16] = img.leaves["0016"];
+  assert.equal(run((m) => m.set("images.json", te.encode(JSON.stringify({ ...img, leaves: arr })))).result, "FAIL", "images.leaves is an array");
+});

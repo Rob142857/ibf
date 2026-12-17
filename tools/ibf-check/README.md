@@ -42,5 +42,7 @@ It returns `{ result, rules: [{ rule, ok, status, what, piece }], trusted, parti
 
 `PASS` says these bytes are what the publisher sealed. It does not say the text is right.
 
+Known limits: the NFC test uses the Unicode tables of the JavaScript runtime, and the Rust sealer pins its own version, so a very new character could differ between them. Piece files, `images.json` and `book.json` may not hold floating-point numbers (stricter than the Rust sealer). JSON is read strictly (no duplicate keys, no BOM).
+
 ## Licence
 Apache-2.0 (see `LICENSE`). Written to the rules in `spec/IBF-v0.2.md`. It has no code from any live site.
