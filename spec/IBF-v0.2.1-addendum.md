@@ -9,22 +9,25 @@ Sections: A citation, B tool shapes, C content ids and pinning, D `ibf-proof/2`,
 A citation names one fixed sealed edition and one run of pieces in it.
 
 ```
-citation = "ibf:" edition_id "#" locator [ "!" check ]
+citation = "ibf:" edition_id [ "~" digest ] "/" locator [ "!" check ]
 edition_id = <collection> ".r" N                  (rule I, edition id)
+digest   = 32 lowercase hex characters            first 32 hex of the release_digest (optional pin to one signed release; F-09)
 locator  = leaf                                   a page: the leaf and every line under it
-         | leaf ".." leaf                         pages: first leaf through the last leaf and all its lines
+         | leaf ":" leaf                          pages: first leaf through the last leaf and all its lines
          | leaf "/" local                         one line
-         | leaf "/" local ".." local              lines of one leaf and ONE zone letter, inclusive
+         | leaf "/" local ":" local               lines of one leaf and ONE zone letter, inclusive
+         | "@" range-local                        a named range (chapter, section, hymn, plate; v0.3)
 leaf     = 4 to 6 digits                          (the collection is NOT repeated; it is the edition_id's)
 local    = zone letter (r t f c h p) + 2 or 3 digits
 check    = 10 lowercase hex characters
 ```
-Examples: `ibf:ani-1913-v2.r1#0016/t03` (one line), `ibf:ani-1913-v2.r1#0016/t03..t07` (lines), `ibf:ani-1913-v2.r1#0016` (a page), `ibf:ani-1913-v2.r1#0016..0020` (five pages).
+**One grammar (programme map, contradiction 10; settled 17 Dec).** `/` follows the edition id (no `#`, so no URL parser strips the locator); `:` is the range operator (it cannot appear in any id or local, PV2 of the v0.3 draft; `..` is gone, it clashed with locals); `~` marks the optional digest (it cannot appear in an edition id or a leaf or line local); `@` only starts a named range. Examples: `ibf:ani-1913-v2.r1/0016/t03` (one line), `ibf:ani-1913-v2.r1/0016/t03:t07` (lines), `ibf:ani-1913-v2.r1/0016` (a page), `ibf:ani-1913-v2.r1/0016:0020` (five pages), `ibf:ani-1913-v2.r1~3f9a0c5e7b1d4a2c8e6f0b9d3a7c5e1f/0016/t03!a1b2c3d4e5` (pinned to one release and with a check), `ibf:ani-1913-v2.r1/@ch03` (a named range). The scheme is not registered; a web resolver MAY accept the same text after a fixed path, for example `https://publish.maatara.io/c/ani-1913-v2.r1/0016/t03`.
+**Status of `text-book/1` (stated once; programme map contradiction 4):** the spec text is final (`_work/jacinta/text-book-1-profile.md`); the Python and Node validators and `make_package --text-only` are done; the sealer change is done locally per Vesta (not checked by me); the test vectors are missing (task T10).
 
 CT1 A citation MUST name an edition id. A cite string without one is "unpinned" and a resolver MUST say so.
-CT2 The ids a locator names are `<collection>/<leaf>[/<local>]`, selected in byte order (rule X3). A line range MUST have both ends in one leaf and one zone letter; a range across zones is cited as separate citations.
+CT2 The ids a locator names are `<collection>/<leaf>[/<local>]`, selected in byte order (rule X3). A line range MUST have both ends in one leaf and one zone letter; a range across zones is cited as separate citations. A page range names the first leaf through the last leaf and all lines under the last leaf (the range end rule, red-team F-06). If a digest is present a checker MUST compare it with the signed `release_digest` (F-09); a mismatch FAILS.
 CT3 `check` is the first 10 hex characters of `SHA3-384("IBF_CITE_v1" || <the citation without "!" and the check>)`. It catches typing mistakes. It does NOT bind the content; the content is bound by the proof (D), not by the check.
-CT4 A reader MUST accept a citation with no check. A resolver MUST refuse a wrong check.
+CT4 A reader MUST accept a citation with no check and no digest. A resolver MUST refuse a wrong check.
 CT5 `cite.template` (v0.2) keeps working for human text; a surface SHOULD add the `ibf:` string beside it.
 CT6 **Resolver (what a verification site such as publish.maatara.io does with a citation).** It (1) parses it, (2) finds the edition, its signed release and the publisher key history, (3) returns the named pieces, (4) returns a proof: `ibf-proof/1` for one piece, `ibf-proof/2` for a run, or the `ibf-bundle/1` that holds it, (5) reports the result as NOT PROVEN unless the person gave a key they trust (SEALING section 9; rule X8), (6) says if a later edition exists ("superseded by r2") without calling the old one invalid, (7) says plainly when a piece is `withdrawn`. It MUST NOT report "verified" on a hash match alone.
 CT8 (red-team F-01, built in the sealer, commit 7d4e3b6) A checker MUST take the citation as input and FAIL a valid proof for another passage, edition or digest: reference options `--expect-prefix`, `--expect-range`, `--expect-piece`, `--expect-edition`, `--expect-digest`; the bundle carries the signed edition record (`edition`, `edition_sig`) so the edition id can be compared (full text: v0.3 draft section 12, RT-CT8).
@@ -37,7 +40,7 @@ Common rules: every tool is read-only (S2). Every string that came from a publis
 |---|---|---|
 | `list_collections` | `{}` | `{collections:[{collection, title, profile, edition_id|null, release_root|null, visibility, counts:{leaves, lines}}]}` |
 | `search` | `{query (max 500 chars), collection?, layers?:[name], limit?:1..50}` | `{hits:[{score, anchors:[id], layer, unit, excerpt(untrusted), citation}]}`; gated units are never counted or ranked for a caller who may not see them |
-| `read` | `{id, to?}` an id, or an inclusive range `id`..`to` (same rules as CT2); at most 200 lines or one leaf per call | `{pieces:[{id, kind, zone?, text?, printed_page?, status}], citation, piece_hashes?:[h]}` (hashes only if sealed) |
+| `read` | `{id, to?}` an id, or an inclusive range from `id` to `to` (same rules as CT2); at most 200 lines or one leaf per call | `{pieces:[{id, kind, zone?, text?, printed_page?, status}], citation, piece_hashes?:[h]}` (hashes only if sealed) |
 | `define` | `{entity_id | name}` | `{entity:{id, label, types, names:[{form, kind}], how_sure}, untrusted:{sources, licence, notes}}`; external ids only if `how_sure` is `consensus` (E3) |
 | `provenance` | `{id}` a piece, layer record or entity | see below |
 | `verify` (new, 6th tool) | `{citation}` or `{id, to?}` | `{pieces, proof:{format:"ibf-proof/1"|"ibf-proof/2", ...}, release:{release_root, edition_id, signed:bool}, trust:"NOT PROVEN"|"PROVEN", later_editions:[edition_id]}` |
