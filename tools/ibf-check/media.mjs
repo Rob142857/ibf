@@ -153,8 +153,9 @@ function table(sep) {
 const jsonWalker = (b) => { try { strictParse(b, { maxBytes: 20971520 }); return good; } catch (e) { return fail("JSON: " + e.message); } };
 import { wav, flac, ogg } from "./media-audio.mjs";
 import { checkMp4 } from "./media-mp4.mjs";
-const TYPES = { "video/mp4": checkMp4, "audio/wav": wav, "audio/flac": flac, "audio/ogg": ogg, "text/csv": table(","), "text/tab-separated-values": table("\t"), "application/json": jsonWalker, "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
-const OWN = { "video/mp4": "mp4", "audio/wav": "wav", "audio/flac": "flac", "audio/ogg": "ogg", "text/csv": "csv", "text/tab-separated-values": "tsv", "application/json": "json", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
+import { checkWebm } from "./media-webm.mjs";
+const TYPES = { "video/webm": checkWebm, "video/mp4": checkMp4, "audio/wav": wav, "audio/flac": flac, "audio/ogg": ogg, "text/csv": table(","), "text/tab-separated-values": table("\t"), "application/json": jsonWalker, "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
+const OWN = { "video/webm": "webm", "video/mp4": "mp4", "audio/wav": "wav", "audio/flac": "flac", "audio/ogg": "ogg", "text/csv": "csv", "text/tab-separated-values": "tsv", "application/json": "json", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
 export function checkMedia(mediaType, bytes) {
   const walker = TYPES[mediaType];
   if (!walker) return fail(`no structural check for ${mediaType}: FAIL, not a note`);
