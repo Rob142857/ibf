@@ -81,3 +81,12 @@ export function checkMedia(mediaType, bytes) {
   try { return walker(bytes); } catch (e) { return fail("parser error: " + e.message); }
 }
 export const supportedTypes = () => Object.keys(TYPES);
+
+// Conformance classes (Vesta, 17 Dec): a checker may claim "text+images" without claiming video. Each media type sits in exactly one class.
+export const CLASS_OF = {
+  "image/png": "images", "image/jpeg": "images", "image/webp": "images",
+  "audio/flac": "audio", "audio/ogg": "audio", "audio/wav": "audio", "audio/mpeg": "audio",
+  "video/mp4": "video", "video/webm": "video",
+  "application/pdf": "document",
+};
+export const classesImplemented = () => [...new Set(supportedTypes().map((t) => CLASS_OF[t]))].sort();
