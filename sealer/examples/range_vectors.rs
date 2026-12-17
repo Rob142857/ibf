@@ -118,6 +118,7 @@ fn main() {
                 ("signature last digit changed", Box::new(|v| { let s = v["release_sig"].as_str().unwrap().to_string(); let c = if s.as_bytes()[s.len() - 2] == b'0' { '1' } else { '0' }; v["release_sig"] = format!("{}{}\n", &s[..s.len() - 2], c).into(); })),
                 ("publisher changed inside release", Box::new(|v| { v["release"]["publisher"] = "did:example:someone-else".into(); })),
                 ("proof piece changed", Box::new(|v| { if v["proof"]["format"] == "ibf-proof/2" { v["proof"]["pieces"][0]["id"] = "ani-1913-v2/0016/zz".into(); } else { v["proof"]["piece"]["id"] = "ani-1913-v2/0016/zz".into(); } })),
+                ("proof release_root differs from the release payload's", Box::new(|v| { v["proof"]["release_root"] = "b".repeat(96).into(); })),
                 ("bundle format wrong", Box::new(|v| { v["format"] = "ibf-bundle/2".into(); })),
             ];
             for (n2, f) in m {

@@ -59,6 +59,10 @@ pub fn check_bundle(b: &Value, pin: Option<String>, key_history: Option<Value>) 
     let coll = release["collection"].as_str().unwrap_or("").to_string();
     let rel = release["release"].as_str().unwrap_or("").to_string();
     let p = &b["proof"];
+    if p["release_root"] != release["release_root"] {
+        r.lines.push("FAIL B1 the proof's release_root differs from the release payload's".into());
+        return r;
+    }
     let res = match p["format"].as_str() {
         Some("ibf-proof/1") => proof::check_proof(p, &root, Some((&coll, &rel))).map(|m| (m, true)),
         Some("ibf-proof/2") => proof::check_range_proof(p, &root, Some((&coll, &rel))),

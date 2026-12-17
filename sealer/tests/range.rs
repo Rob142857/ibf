@@ -200,7 +200,7 @@ fn bundle_round_trip_pin_and_tamper() {
         let mut t = b.clone();
         t["proof"]["release_root"] = "b".repeat(96).into();
         let _ = out.release_root.len();
-        assert!(bundle::check_bundle(&t, Some(fp.clone()), None).proof_ok, "the proof's own root field is not trusted, only the signed root");
+        assert!(!bundle::check_bundle(&t, Some(fp.clone()), None).proof_ok, "B1: the proof's root field must equal the signed release's");
         // a changed piece inside the proof is refused
         let mut t = b.clone();
         if t["proof"]["format"] == "ibf-proof/2" {
