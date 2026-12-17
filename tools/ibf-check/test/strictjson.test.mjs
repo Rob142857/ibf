@@ -1,0 +1,17 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { strictParse, StrictJsonError } from "../strictjson.mjs";
+const ok = (s, v) => test("ok " + s.slice(0, 40), () => assert.deepEqual(JSON.parse(JSON.stringify(strictParse(s))), v));
+const no = (name, s, opt) => test("refuse " + name, () => assert.throws(() => strictParse(s, opt), StrictJsonError));
+ok('{"a":[1,2,{"b":"c"}],"d":true,"e":null}', { a: [1, 2, { b: "c" }], d: true, e: null });
+ok('  [ -5, 0, 9007199254740991 ] ', [-5, 0, 9007199254740991]);
+ok('"\\ud83d\\ude00"', "😀");
+no("duplicate key", '{"a":1,"a":2}');
+no("5.0", '{"a":5.0}'); no("1e2", "1e2"); no("leading zero", "[01]"); no("negative zero", "-0");
+no("integer over 16 digits", "12345678901234567"); no("beyond 2^53", "9007199254740993");
+no("lone surrogate escape", '"\\ud800"'); no("lone low surrogate", '"\\udc00"');
+no("raw control char", '"a\tb"'); no("trailing bytes", "{}x"); no("trailing comma", "[1,]"); no("depth 33", "[".repeat(33) + "]".repeat(33));
+test("depth 32 ok", () => strictParse("[".repeat(32) + "]".repeat(32)));
+no("invalid UTF-8", Buffer.from([0x22, 0xff, 0x22])); no("BOM", Buffer.from([0xef, 0xbb, 0xbf, 0x7b, 0x7d]));
+no("over 1 MiB", Buffer.alloc(1048577, 0x20));
+test("proto key is a plain key", () => assert.equal(Object.getPrototypeOf(strictParse('{"__proto__":1}')), null));
