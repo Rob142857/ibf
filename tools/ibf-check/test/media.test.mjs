@@ -30,4 +30,4 @@ bad("webp riff size short", "image/webp", Buffer.concat([webp([wc("VP8L", Buffer
 bad("type with no walker", "application/pdf", Buffer.from("%PDF-1.4"), /no structural check/);
 test("supported types", () => assert.deepEqual(supportedTypes().sort(), ["image/jpeg", "image/png", "image/webp"]));
 import { CLASS_OF, classesImplemented } from "../media.mjs";
-test("every implemented type has a class", () => { for (const t of supportedTypes()) assert.ok(CLASS_OF[t], t); assert.deepEqual(classesImplemented(), ["images"]); });
+test("every implemented type has a class", () => { for (const t of supportedTypes()) assert.ok(CLASS_OF[t], t); assert.deepEqual(classesImplemented(), ["T"]); });
