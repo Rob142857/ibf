@@ -3,7 +3,7 @@
 //   strictParse(bytesOrString, { maxDepth = 32, maxBytes = 1048576, maxIntDigits = 16 }) -> value, or throws StrictJsonError
 // Refused: invalid UTF-8, BOM, bytes after the value, duplicate keys, numbers that are not plain integers (no fraction, no exponent,
 // no "-0", no leading zeros), integers over maxIntDigits digits or beyond +/-2^53, lone surrogates (raw or \u escaped),
-// raw control characters in strings, nesting deeper than maxDepth, input larger than maxBytes.
+// NUL, keys __proto__ and constructor, keys equal after NFC, raw control characters in strings, nesting deeper than maxDepth, input larger than maxBytes.
 export class StrictJsonError extends Error {}
 const bad = (m, at) => { throw new StrictJsonError(at === undefined ? m : `${m} (at byte ${at})`); };
 
@@ -36,6 +36,7 @@ export function strictParse(input, opt = {}) {
       out += c; i++;
     }
     if (loneSurr(out)) bad("lone surrogate in string");
+    if (out.includes("\u0000")) bad("NUL in string");
     return out;
   }
   function num() {
@@ -57,9 +58,9 @@ export function strictParse(input, opt = {}) {
       if (text[i] === "}") { i++; return o; }
       for (;;) {
         ws(); if (text[i] !== '"') bad("expected a key", i);
-        const k = str(); if (k in o) bad(`duplicate key "${k}"`, i);
+        const k = str(); if (k === "__proto__" || k === "constructor") bad(`key "${k}" is not allowed`, i); const kn = k.normalize("NFC"); if (kn in o || k in o) bad(`duplicate key "${k}"`, i);
         ws(); if (text[i] !== ":") bad("expected :", i); i++;
-        o[k] = val(d + 1); ws();
+        o[kn] = val(d + 1); ws();
         if (text[i] === ",") { i++; continue; } if (text[i] === "}") { i++; return o; } bad("expected , or }", i);
       }
     }

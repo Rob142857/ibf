@@ -14,4 +14,4 @@ no("raw control char", '"a\tb"'); no("trailing bytes", "{}x"); no("trailing comm
 test("depth 32 ok", () => strictParse("[".repeat(32) + "]".repeat(32)));
 no("invalid UTF-8", Buffer.from([0x22, 0xff, 0x22])); no("BOM", Buffer.from([0xef, 0xbb, 0xbf, 0x7b, 0x7d]));
 no("over 1 MiB", Buffer.alloc(1048577, 0x20));
-test("proto key is a plain key", () => assert.equal(Object.getPrototypeOf(strictParse('{"__proto__":1}')), null));
+no("__proto__ key", '{"__proto__":1}'); no("constructor key", '{"constructor":1}'); no("NUL escape", '"a\\u0000b"'); no("keys equal after NFC", '{"\\u00e9":1,"e\\u0301":2}');

@@ -15,61 +15,104 @@ function foreign(b, own) {
   return "";
 }
 
-const PNG_OK = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "sBIT", "bKGD", "hIST", "pHYs", "sPLT", "tIME", "acTL", "fcTL", "fdAT"]); // no eXIf, tEXt, zTXt, iTXt, iCCP
+// ---- Allow-lists, not deny-lists (Fable review C1, 17 Dec). Anything not named FAILS. ----
+const MAX_SIDE = 16384, MAX_PIXELS = 50e6;
+import { inflateSync } from "node:zlib";
+const PNG_OK = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND", "gAMA", "sRGB", "cHRM", "pHYs", "sBIT"]); // no tIME, eXIf, text, iCCP, APNG, CgBI/iDOT
+const PNG_DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+const PNG_CH = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 function png(b) {
   if (!b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return fail("not a PNG signature");
-  let i = 8, first = true, sawData = false;
+  let i = 8, first = true, sawPlte = false, idatState = 0 /* 0 none, 1 in run, 2 closed */, w = 0, h = 0, depth = 0, ct = 0, nIdat = 0;
+  const idat = [];
   while (i < b.length) {
     if (i + 12 > b.length) return fail("truncated PNG chunk");
     const len = b.readUInt32BE(i), type = b.toString("latin1", i + 4, i + 8);
     if (len > 0x7fffffff || i + 12 + len > b.length) return fail("PNG chunk overruns the file");
-    if (first && type !== "IHDR") return fail("PNG does not start with IHDR"); first = false;
+    if (first && type !== "IHDR") return fail("PNG does not start with IHDR");
     if (crc32(b.subarray(i + 4, i + 8 + len)) !== b.readUInt32BE(i + 8 + len)) return fail(`PNG ${type} CRC wrong`);
-    if (!PNG_OK.has(type)) return fail(`PNG chunk ${type} not allowed (metadata or unknown)`);
-    if (type === "IDAT") sawData = true;
+    if (!PNG_OK.has(type)) return fail(`PNG chunk ${type} not on the allow-list`);
+    const d = b.subarray(i + 8, i + 8 + len);
+    if (type === "IHDR") {
+      if (!first || len !== 13) return fail("PNG IHDR wrong");
+      w = d.readUInt32BE(0); h = d.readUInt32BE(4); depth = d[8]; ct = d[9];
+      if (!w || !h || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) return fail("PNG size is zero or over the cap (16384 per side, 50 megapixels)");
+      if (!PNG_DEPTHS[ct]?.includes(depth)) return fail("PNG colour type / bit depth not valid");
+      if (d[10] !== 0 || d[11] !== 0) return fail("PNG compression/filter method not 0");
+      if (d[12] !== 0) return fail("PNG interlace not allowed (Adam7 differs between viewers)");
+    } else if (first) return fail("PNG does not start with IHDR");
+    first = false;
+    if (type === "PLTE") { if (idatState || sawPlte) return fail("PNG PLTE out of order"); sawPlte = true; if (len % 3 || !len || len > 768) return fail("PNG PLTE length"); }
+    if (type === "tRNS" && idatState) return fail("PNG tRNS after IDAT");
+    if (type === "IDAT") { if (idatState === 2) return fail("PNG IDAT chunks not consecutive"); idatState = 1; idat.push(d); nIdat++; }
+    else if (idatState === 1 && type !== "IEND") idatState = 2;
+    if (type === "IEND") {
+      if (len !== 0) return fail("PNG IEND not empty");
+      if (i + 12 !== b.length) return fail("bytes after PNG IEND");
+      if (!nIdat) return fail("PNG has no image data");
+      if (ct === 3 && !sawPlte) return fail("PNG palette image without PLTE");
+      const expected = h * (1 + Math.ceil((w * PNG_CH[ct] * depth) / 8));
+      let raw; try { raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expected + 1 }); } catch { return fail("PNG image data does not inflate to the declared size"); }
+      return raw.length === expected ? good : fail("PNG image data is not exactly width x height (bytes hidden in the stream)");
+    }
     i += 12 + len;
-    if (type === "IEND") return i === b.length ? (sawData ? good : fail("PNG has no image data")) : fail("bytes after PNG IEND");
   }
   return fail("PNG has no IEND");
 }
 
+// JPEG allow-list: SOI, APP0 JFIF (no thumbnail), DQT, DHT, SOF0/SOF2, DRI, SOS (+RSTn inside data), EOI. No fill bytes, COM, APPn, DNL.
 function jpeg(b) {
   if (b[0] !== 0xff || b[1] !== 0xd8) return fail("not a JPEG");
-  let i = 2, sos = false;
+  let i = 2, scans = 0, sof = false;
   while (i < b.length) {
-    if (b[i] !== 0xff) return fail("JPEG marker expected");
-    while (b[i] === 0xff) i++;
-    const m = b[i++];
-    if (m === 0xd9) return sos ? (i === b.length ? good : fail("bytes after JPEG EOI")) : fail("JPEG ends before image data");
-    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) continue;
+    if (b[i] !== 0xff) return fail("JPEG marker expected (bytes between segments)");
+    const m = b[i + 1]; i += 2;
+    if (m === 0xff || m === 0x00) return fail("JPEG fill bytes");
+    if (m === 0xd9) return scans ? (i === b.length ? good : fail("bytes after JPEG EOI")) : fail("JPEG ends before image data");
     if (i + 2 > b.length) return fail("truncated JPEG");
     const len = b.readUInt16BE(i);
     if (len < 2 || i + len > b.length) return fail("JPEG segment overruns the file");
-    if (m === 0xe1 || m === 0xed || m === 0xe2 || m === 0xfe || (m >= 0xe3 && m <= 0xef && m !== 0xe0 && m !== 0xee)) return fail(`JPEG segment 0x${m.toString(16)} (Exif/XMP/IPTC/ICC/comment/other) not allowed`);
-    if (m === 0xe0 && !/^JFIF\0/.test(b.toString("latin1", i + 2, i + 7))) return fail("JPEG APP0 is not JFIF");
+    if (m === 0xe0) { if (i === 4 && b.toString("latin1", i + 2, i + 7) === "JFIF\0" && len === 16 && b[i + 14] === 0 && b[i + 15] === 0) { i += len; continue; } return fail("JPEG APP0 is not a plain JFIF without thumbnail"); }
+    else if (m === 0xdb || m === 0xc4 || m === 0xdd) { /* allowed */ }
+    else if (m === 0xc0 || m === 0xc2) {
+      if (sof) return fail("JPEG has two frames");
+      sof = true; const hh = b.readUInt16BE(i + 3), ww = b.readUInt16BE(i + 5), nc = b[i + 7];
+      if (!hh || !ww || ww * hh > MAX_PIXELS || b[i + 2] !== 8 || nc < 1 || nc > 4) return fail("JPEG frame header not allowed (size cap 50 megapixels, 8-bit, 1 to 4 components)");
+    } else if (m === 0xda) {
+      if (!sof) return fail("JPEG scan before frame");
+      if (++scans > 16) return fail("JPEG has more than 16 scans");
+      i += len;
+      for (;;) { if (i >= b.length) return fail("JPEG data not terminated"); if (b[i] === 0xff) { const n = b[i + 1]; if (n === 0x00 || (n >= 0xd0 && n <= 0xd7)) { i += 2; continue; } break; } i++; }
+      continue;
+    } else return fail(`JPEG marker 0xff${m.toString(16)} not on the allow-list (Exif, XMP, ICC, comment, thumbnail, other)`);
     i += len;
-    if (m === 0xda) { // entropy-coded data until the next real marker
-      sos = true;
-      for (;;) { if (i >= b.length) return fail("JPEG data not terminated"); if (b[i] === 0xff && b[i + 1] !== 0x00 && !(b[i + 1] >= 0xd0 && b[i + 1] <= 0xd7)) break; i++; }
-    }
   }
   return fail("JPEG has no EOI");
 }
 
-const WEBP_OK = new Set(["VP8 ", "VP8L", "VP8X", "ALPH", "ANIM", "ANMF"]); // no EXIF, XMP , ICCP
+const WEBP_OK = new Set(["VP8 ", "VP8L", "VP8X", "ALPH"]); // no EXIF/XMP /ICCP, no animation
 function webp(b) {
   if (b.length < 20 || b.toString("latin1", 0, 4) !== "RIFF" || b.toString("latin1", 8, 12) !== "WEBP") return fail("not a WebP");
   if (b.readUInt32LE(4) + 8 !== b.length) return fail("WebP RIFF size does not equal the file size (bytes after the end or truncated)");
-  let i = 12, n = 0;
+  let i = 12, n = 0, vp8x = null, alph = false, dim = null;
   while (i < b.length) {
     if (i + 8 > b.length) return fail("truncated WebP chunk");
     const t = b.toString("latin1", i, i + 4), len = b.readUInt32LE(i + 4), end = i + 8 + len + (len & 1);
     if (end > b.length) return fail("WebP chunk overruns the file");
-    if (!WEBP_OK.has(t)) return fail(`WebP chunk "${t}" not allowed (metadata or unknown)`);
-    if (t === "VP8X" && (b[i + 8] & 0x2c)) return fail("WebP VP8X flags announce ICC/EXIF/XMP");
+    if (!WEBP_OK.has(t)) return fail(`WebP chunk "${t}" not on the allow-list`);
+    if (len & 1 && b[end - 1] !== 0) return fail("WebP pad byte not zero");
+    const d = b.subarray(i + 8, i + 8 + len);
+    if (t === "VP8X") { if (n !== 0 || len !== 10) return fail("WebP VP8X misplaced"); vp8x = { flags: d[0], w: 1 + (d[4] | (d[5] << 8) | (d[6] << 16)), h: 1 + (d[7] | (d[8] << 8) | (d[9] << 16)) }; if (d[0] & ~0x10 || d[1] || d[2] || d[3]) return fail("WebP VP8X flags announce more than alpha"); }
+    if (t === "ALPH") alph = true;
+    if (t === "VP8L") { if (len < 5 || d[0] !== 0x2f) return fail("WebP VP8L signature"); const v = d.readUInt32LE(1); dim = { w: 1 + (v & 0x3fff), h: 1 + ((v >> 14) & 0x3fff) }; }
+    if (t === "VP8 ") { if (len < 10 || d[3] !== 0x9d || d[4] !== 0x01 || d[5] !== 0x2a) return fail("WebP VP8 start code"); dim = { w: d.readUInt16LE(6) & 0x3fff, h: d.readUInt16LE(8) & 0x3fff }; }
     i = end; n++;
   }
-  return n ? good : fail("WebP has no chunks");
+  if (!dim) return fail("WebP has no image chunk");
+  if (dim.w * dim.h > MAX_PIXELS || dim.w > MAX_SIDE || dim.h > MAX_SIDE) return fail("WebP over the pixel cap");
+  if (vp8x && (vp8x.w !== dim.w || vp8x.h !== dim.h)) return fail("WebP canvas size differs from the bitstream size");
+  if (vp8x ? Boolean(vp8x.flags & 0x10) !== alph : alph) return fail("WebP alpha flag disagrees with the chunks present");
+  return good;
 }
 
 const TYPES = { "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
