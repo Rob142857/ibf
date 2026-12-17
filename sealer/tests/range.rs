@@ -104,8 +104,12 @@ fn page_proof_names_both_neighbours_and_fails_when_tampered() {
             let p = proof::make_range_proof(&pkg, Select::Range(&ids[lo], &ids[hi])).unwrap();
             let (msg, complete) = proof::check_range_proof(&p, &out.release_root, Some(EXP)).unwrap_or_else(|e| panic!("{lo}..{hi}: {e}"));
             assert!(complete, "{msg}");
+            // a range that ends at the LEAF id runs through the lines under it (red-team F-06)
+            let end = lo + p["pieces"].as_array().unwrap().len() - 1;
+            assert!(end >= hi);
+            assert_eq!(p["run_start"].as_u64().unwrap() as usize, lo);
             assert_eq!(p["before"].is_null(), lo == 0);
-            assert_eq!(p["after"].is_null(), hi == ids.len() - 1);
+            assert_eq!(p["after"].is_null(), end == ids.len() - 1);
         }
     }
     // a whole page: the leaf and every line under it

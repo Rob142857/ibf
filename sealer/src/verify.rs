@@ -354,6 +354,18 @@ fn rule_s3(pkg: Option<&Package>, l: &Loaded, opts: &VerifyOpts, rep: &mut Repor
         Fail::new("S3", "-", "the signature does not verify (ML-DSA-87, context ibf-release-v1) under any key in the key history")
     })?;
     rep.fingerprint = Some(eff.fps[signer].clone());
+    {
+        // validity window (red-team F-04): a key signs only from its own valid_from until the next key takes over
+        let asserted = str_field(&l.release["rights_claim"], "asserted_at").unwrap_or("");
+        if asserted < eff.valid_from[signer].as_str() {
+            return Err(Fail::new("S3", "-", format!("the release was asserted at {asserted}, before its signing key's valid_from {}", eff.valid_from[signer])));
+        }
+        if let Some(next) = eff.valid_from.get(signer + 1) {
+            if asserted >= next.as_str() {
+                return Err(Fail::new("S3", "-", format!("the release was asserted at {asserted}, after the next key took over at {next}: a rotated-out key cannot sign new releases")));
+            }
+        }
+    }
     if let Some(at) = &eff.revoked[signer] {
         let asserted = str_field(&l.release["rights_claim"], "asserted_at").unwrap_or("");
         if asserted >= at.as_str() {
@@ -549,6 +561,11 @@ fn no_salt_files(pkg: &Package) -> R<()> {
 /// Check a release payload, its signature and a key history without a package (a proof bundle):
 /// shape, `release_digest`, ML-DSA-87 signature under the key history, revocation, pin.
 pub fn verify_release_only(release: &Value, sig_raw: &str, keyfile: &Value, opts: &VerifyOpts) -> Report {
+    verify_release_hist(release, sig_raw, keyfile, opts).0
+}
+
+/// As `verify_release_only`, also returning the key history the signature was checked under.
+pub fn verify_release_hist(release: &Value, sig_raw: &str, keyfile: &Value, opts: &VerifyOpts) -> (Report, Option<Hist>) {
     let mut rep = Report::default();
     let shaped = check_release_shape(release)
         .and_then(|_| strict_sig_hex(sig_raw).map_err(|m| Fail::new("S0", "-", format!("release signature: {m}"))));
@@ -560,15 +577,47 @@ pub fn verify_release_only(release: &Value, sig_raw: &str, keyfile: &Value, opts
         Err(f) => {
             rep.push("S0", Err(f));
             rep.not_run("S3", "S0 failed");
-            return rep;
+            return (rep, None);
         }
     };
     let l = Loaded { manifest: Value::Null, release: release.clone(), sig_hex, keyfile: keyfile.clone() };
     let o = VerifyOpts { seal_only: true, pin: opts.pin.clone(), key_history: opts.key_history.clone(), ..Default::default() };
+    let mut hist = None;
     match rule_s3(None, &l, &o, &mut rep) {
-        Ok((m, _)) => rep.push("S3", Ok(m)),
+        Ok((m, h)) => {
+            rep.push("S3", Ok(m));
+            hist = Some(h);
+        }
         Err(f) => rep.push("S3", Err(f)),
     }
     rep.release_root = release["release_root"].as_str().map(String::from);
-    rep
+    rep.release_digest = release_digest(release).ok();
+    (rep, hist)
+}
+
+/// Check ONE signed edition record against an already-checked release and key history (a bundle).
+/// Returns the edition id. The edition must be signed by a key in the history, must not be signed by a
+/// key revoked before the release was asserted, and must name this release's root and digest.
+pub fn check_edition_record(e: &Value, sig_raw: &str, release: &Value, hist: &Hist) -> R<String> {
+    let collection = str_field(release, "collection").unwrap_or("");
+    let id = str_field(e, "edition_id").unwrap_or("-").to_string();
+    check_edition_shape(e, &format!("seal/editions/{id}.json"), collection)?;
+    let sig_hex = strict_sig_hex(sig_raw).map_err(|m| Fail::new("S5", id.clone(), format!("edition signature: {m}")))?;
+    let eh = edition_hash(e).map_err(|m| Fail::new("S5", id.clone(), m))?;
+    let signer = hist
+        .find_signer(CTX_EDITION, &hex::decode(&eh).unwrap(), &hex::decode(&sig_hex).unwrap())
+        .ok_or_else(|| Fail::new("S5", id.clone(), "the edition record's signature does not verify under the key history"))?;
+    let asserted = str_field(&release["rights_claim"], "asserted_at").unwrap_or("");
+    if let Some(at) = &hist.revoked[signer] {
+        if asserted >= at.as_str() {
+            return Err(Fail::new("S5", id, format!("the edition was signed with a key revoked at {at}")));
+        }
+    }
+    if str_field(e, "sealed_release") != str_field(release, "release_root") {
+        return Err(Fail::new("S5", id, "the edition record names a different release root"));
+    }
+    if str_field(e, "release_digest") != release_digest(release).ok().as_deref() {
+        return Err(Fail::new("S5", id, "the edition record names a different release digest"));
+    }
+    Ok(id)
 }

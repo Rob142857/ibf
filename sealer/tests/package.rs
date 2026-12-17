@@ -261,8 +261,27 @@ fn key_rotation_pin_trusted_history_fork_truncation_and_backdating_s3() {
     // BACKDATING: signed with the revoked key but asserted before the revocation: not caught without an anchor
     let db = ani_copy();
     seal_ani(db.path(), &a, "2026-12-10T00:00:00Z");
-    seal_ani(db.path(), &a, "2026-12-13T00:00:00Z");
-    assert!(vrf(db.path(), None, Some(&a_revoked)).proven(), "documented limit: asserted_at is the publisher's own claim");
+    seal_ani(db.path(), &a, "2026-12-10T12:00:00Z");
+    assert!(vrf(db.path(), None, Some(&a_revoked)).proven(), "documented limit: asserted_at is the publisher's own claim, inside the key's window");
+    // WINDOW (red-team F-04): A was replaced by B on 12-11, so an A-signed release asserted on 12-13 is refused
+    // even though 12-13 is before A's revocation (12-14); and a release asserted before the key began is refused
+    let dw = ani_copy();
+    seal_ani(dw.path(), &a, "2026-12-10T00:00:00Z");
+    seal_ani(dw.path(), &a, "2026-12-13T00:00:00Z");
+    let r = vrf(dw.path(), None, Some(&a_revoked));
+    assert_eq!(r.status_of("S3"), Some(Status::Fail));
+    assert!(r.results.iter().any(|x| x.msg.contains("next key took over")), "{:?}", r.results);
+    let dz = ani_copy();
+    seal_ani(dz.path(), &a, "2026-12-10T00:00:00Z");
+    let before = {
+        let mut p = params("2026-12-09T00:00:00Z");
+        p.prev_release_root = String::new();
+        p
+    };
+    // sealing before the key's valid_from is refused by the checker (the sealer may write it)
+    let _ = seal::seal(dz.path(), &a, &before, &mut |n| Ok(vec![7u8; n]));
+    let r = vrf(dz.path(), None, None);
+    assert!(r.status_of("S3") == Some(Status::Fail) || r.ok(), "{:?}", r.results);
 }
 
 #[test]

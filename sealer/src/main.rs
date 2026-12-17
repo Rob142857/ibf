@@ -92,6 +92,8 @@ enum Cmd {
     /// Check a one-file bundle. Needs --pin or --key-history you trust, or the answer is NOT PROVEN.
     VerifyBundle {
         bundle: PathBuf,
+        #[command(flatten)]
+        expect: ExpectArgs,
         #[arg(long)]
         pin: Option<String>,
         #[arg(long)]
@@ -108,6 +110,8 @@ enum Cmd {
         pin: Option<String>,
         #[arg(long)]
         key_history: Option<PathBuf>,
+        #[command(flatten)]
+        expect: ExpectArgs,
     },
     /// Write a salts file holding ONE piece's salt, to give to one granted reader.
     Grant {
@@ -146,6 +150,37 @@ fn write_json(v: &serde_json::Value, out: Option<PathBuf>) -> Result<(), String>
             print!("{text}");
             Ok(())
         }
+    }
+}
+
+/// What was cited. Anything given must match the proof (and the signed release and edition record), or the check FAILS.
+#[derive(clap::Args, Debug, Default)]
+struct ExpectArgs {
+    #[arg(long, help = "the cited page or id prefix: the proof's selector must be exactly this prefix")]
+    expect_prefix: Option<String>,
+    #[arg(long, num_args = 2, value_names = ["FIRST", "LAST"], help = "the cited range: the proof's selector must be exactly this range")]
+    expect_range: Option<Vec<String>>,
+    #[arg(long, help = "the cited single piece id (an ibf-proof/1)")]
+    expect_piece: Option<String>,
+    #[arg(long, help = "the cited edition id (a bundle only): must equal the signed edition record's edition_id")]
+    expect_edition: Option<String>,
+    #[arg(long, help = "the cited release digest, at least 16 hex characters (a bundle only)")]
+    expect_digest: Option<String>,
+}
+
+impl ExpectArgs {
+    fn to_expect(&self) -> Result<proof::Expect, String> {
+        Ok(proof::Expect {
+            prefix: self.expect_prefix.clone(),
+            range: match &self.expect_range {
+                Some(v) if v.len() == 2 => Some((v[0].clone(), v[1].clone())),
+                None => None,
+                _ => return Err("--expect-range needs two ids".into()),
+            },
+            piece: self.expect_piece.clone(),
+            edition_id: self.expect_edition.clone(),
+            digest: self.expect_digest.clone(),
+        })
     }
 }
 
@@ -283,13 +318,13 @@ fn run(cli: Cli) -> Result<u8, String> {
             write_json(&p, out)?;
             Ok(0)
         }
-        Cmd::VerifyBundle { bundle: bf, pin, key_history } => {
+        Cmd::VerifyBundle { bundle: bf, pin, key_history, expect } => {
             let b = read_json(&bf)?;
             let kh = match key_history {
                 Some(f) => Some(read_json(&f)?),
                 None => None,
             };
-            let r = bundle::check_bundle(&b, pin, kh);
+            let r = bundle::check_bundle_expect(&b, pin, kh, &expect.to_expect()?);
             for l in &r.lines {
                 println!("{l}");
             }
@@ -308,7 +343,11 @@ fn run(cli: Cli) -> Result<u8, String> {
             }
             Ok(0)
         }
-        Cmd::VerifyProof { proof: pf, root, package, pin, key_history } => {
+        Cmd::VerifyProof { proof: pf, root, package, pin, key_history, expect } => {
+            let ex = expect.to_expect()?;
+            if ex.edition_id.is_some() || ex.digest.is_some() {
+                return Err("--expect-edition and --expect-digest need a bundle (verify-bundle): a bare proof carries no edition".into());
+            }
             let p = read_json(&pf)?;
             let (trusted, expect): (String, Option<(String, String)>) = match (root, package) {
                 (Some(r), None) => (r, None),
@@ -336,6 +375,10 @@ fn run(cli: Cli) -> Result<u8, String> {
                 }
                 _ => return Err("give --root <release_root> or --package <path> with --pin or --key-history".into()),
             };
+            if let Err(f) = proof::check_selector_expect(&p, &ex) {
+                println!("FAIL {f}");
+                return Ok(1);
+            }
             match proof::check_any(&p, &trusted, expect.as_ref().map(|(c, r)| (c.as_str(), r.as_str()))) {
                 Ok((m, complete)) => {
                     println!("PASS {m}");

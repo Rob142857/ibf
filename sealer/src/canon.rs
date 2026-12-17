@@ -86,13 +86,30 @@ pub fn is_hex96(s: &str) -> bool {
 
 const MAX_INT: i64 = (1i64 << 53) - 1;
 
-/// Text rule: Unicode NFC and no control character below U+0020. Never normalises.
+/// Text rule (spec B2): Unicode NFC and none of: C0 or C1 controls (U+0000-001F, U+007F-009F), bidi
+/// override or isolate (U+202A-202E, U+2066-2069, U+200E, U+200F), zero-width space, word joiner or
+/// invisible operator (U+200B, U+2060-2064), byte-order mark (U+FEFF), tag characters (U+E0000-E007F).
+/// U+200C and U+200D are allowed. Never normalises. NOT checked here: "unassigned code point" (needs a
+/// Unicode table the checker pins; reported as a limit in the docs).
 pub fn check_text(s: &str) -> Result<(), String> {
     if !is_nfc(s) {
         return Err("text is not Unicode NFC (refused, never normalised)".into());
     }
-    if s.chars().any(|c| (c as u32) < 0x20) {
-        return Err("text holds a control character below U+0020".into());
+    let banned = |c: char| {
+        let u = c as u32;
+        u < 0x20
+            || (0x7F..=0x9F).contains(&u)
+            || (0x202A..=0x202E).contains(&u)
+            || (0x2066..=0x2069).contains(&u)
+            || u == 0x200E
+            || u == 0x200F
+            || u == 0x200B
+            || (0x2060..=0x2064).contains(&u)
+            || u == 0xFEFF
+            || (0xE0000..=0xE007F).contains(&u)
+    };
+    if let Some(c) = s.chars().find(|c| banned(*c)) {
+        return Err(format!("text holds a character the format bans (B2): U+{:04X}", c as u32));
     }
     Ok(())
 }

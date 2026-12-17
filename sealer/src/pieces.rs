@@ -192,3 +192,39 @@ pub fn load_pieces(pkg: &Package, book: &Value, no_media: bool) -> R<BTreeMap<St
     }
     Ok(out)
 }
+
+/// A piece shown in a proof must have EXACTLY the sealed fields and no others (red-team F-11), so a viewer
+/// can never show an unsealed field under a PASS.
+pub fn check_sealed_shape(p: &Value) -> Result<(), String> {
+    let m = p.as_object().ok_or("a proof piece is not an object")?;
+    let keys: Vec<&str> = m.keys().map(|k| k.as_str()).collect();
+    let want = |ks: &[&str]| -> Result<(), String> {
+        let mut a: Vec<&str> = keys.clone();
+        let mut b: Vec<&str> = ks.to_vec();
+        a.sort();
+        b.sort();
+        if a == b {
+            Ok(())
+        } else {
+            Err(format!("a proof piece has fields {a:?}, the sealed form has exactly {b:?}"))
+        }
+    };
+    match p.get("kind").and_then(|k| k.as_str()) {
+        Some("line") => want(&["id", "kind", "zone", "text"]),
+        Some("leaf") => {
+            if p.get("image").is_some() {
+                want(&["id", "kind", "printed_page", "image"])?;
+                let im = p["image"].as_object().ok_or("image is not an object")?;
+                let mut ik: Vec<&str> = im.keys().map(|k| k.as_str()).collect();
+                ik.sort();
+                if ik != ["bytes", "media_type", "sha3_384", "source_sha256"] {
+                    return Err("a proof leaf's image has fields other than the sealed form".into());
+                }
+                Ok(())
+            } else {
+                want(&["id", "kind", "printed_page"])
+            }
+        }
+        _ => Err("a proof piece has no kind of leaf or line".into()),
+    }
+}

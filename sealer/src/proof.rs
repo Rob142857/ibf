@@ -1,6 +1,7 @@
 //! Inclusion proofs for one piece.
 use crate::canon::*;
 use crate::merkle;
+use crate::ids::{parse_piece_id, PieceKind};
 use crate::pieces::*;
 use crate::pkg::Package;
 use crate::seal::leaves_of;
@@ -53,6 +54,7 @@ pub fn check_proof(proof: &Value, trusted_root: &str, expect: Option<(&str, &str
         }
     }
     let piece = proof.get("piece").ok_or_else(|| f("no piece"))?;
+    check_sealed_shape(piece).map_err(|m| f(&m))?;
     if str_field(piece, "id") != Some(id.as_str()) {
         return Err(f("piece id differs from piece_id"));
     }
@@ -95,6 +97,13 @@ pub fn make_range_proof(pkg: &Package, sel: Select) -> R<Value> {
             let hi = ids.iter().position(|i| *i == b).ok_or_else(|| Fail::new("P0", b, "not a public piece of this release"))?;
             if lo > hi {
                 return Err(Fail::new("P0", a, "the first id sorts after the last id"));
+            }
+            // red-team F-06: a range that ends at a LEAF id runs through the last line under that leaf
+            let mut hi = hi;
+            if parse_piece_id(b).map(|p| p.kind == PieceKind::Leaf).unwrap_or(false) {
+                while hi + 1 < ids.len() && ids[hi + 1].starts_with(&format!("{b}/")) {
+                    hi += 1;
+                }
             }
             (lo, hi, json!({"range": [a, b]}))
         }
@@ -170,6 +179,7 @@ pub fn check_range_proof(proof: &Value, trusted_root: &str, expect: Option<(&str
         return Err(f("the run has no pieces"));
     }
     let hash_of = |p: &Value, what: &str| -> R<(String, String)> {
+        check_sealed_shape(p).map_err(|m| Fail::new("P2", "-", format!("{what}: {m}")))?;
         let id = str_field(p, "id").ok_or_else(|| f(&format!("{what}: piece has no id")))?.to_string();
         let h = piece_hash(p).map_err(|m| Fail::new("P2", id.clone(), m))?;
         Ok((id, h))
@@ -253,8 +263,17 @@ pub fn check_range_proof(proof: &Value, trusted_root: &str, expect: Option<(&str
     } else if let Some(r) = sel.get("range").and_then(|x| x.as_array()) {
         let a = r.first().and_then(|x| x.as_str()).unwrap_or("");
         let b = r.get(1).and_then(|x| x.as_str()).unwrap_or("");
-        if ids.first().map(|s| s.as_str()) != Some(a) || ids.last().map(|s| s.as_str()) != Some(b) {
-            return Err(f("the run does not start and end at the selector's first and last ids"));
+        if ids.first().map(|s| s.as_str()) != Some(a) {
+            return Err(f("the run does not start at the selector's first id"));
+        }
+        let under_b = |i: &str| i == b || (i.len() > b.len() && i.starts_with(b) && i.as_bytes()[b.len()] == b'/');
+        if parse_piece_id(b).map(|p| p.kind == PieceKind::Leaf).unwrap_or(false) {
+            // F-06: the last id is a leaf, so the run must end on that leaf or a line under it, and nothing under it may follow
+            if !ids.last().map(|i| under_b(i)).unwrap_or(false) || after_id.as_deref().map(under_b).unwrap_or(false) {
+                return Err(f("the range ends at a leaf, so the run must end with that leaf or its last line and no piece under it may follow"));
+            }
+        } else if ids.last().map(|s| s.as_str()) != Some(b) {
+            return Err(f("the run does not end at the selector's last id"));
         }
     } else {
         return Err(f("selector must be {prefix} or {range}"));
@@ -264,7 +283,7 @@ pub fn check_range_proof(proof: &Value, trusted_root: &str, expect: Option<(&str
         return Err(f("the range proof does not reach the release root"));
     }
     let msg = format!(
-        "{} piece(s) {}..{} are consecutive leaves {}..{} of {} in release root {}...; neighbours: before {}, after {}",
+        "{} piece(s) {}..{} are consecutive leaves {}..{} of {} in release root {}...; neighbours: before {}, after {}. Completeness holds if the release's manifest is sorted by id (order NOT audited here; a full verify audits it)",
         run.len(),
         ids.first().unwrap(),
         ids.last().unwrap(),
@@ -289,4 +308,49 @@ pub fn check_any(proof: &Value, trusted_root: &str, expect: Option<(&str, &str)>
         Some("ibf-proof/2") => check_range_proof(proof, trusted_root, expect),
         _ => check_proof(proof, trusted_root, expect).map(|m| (m, true)),
     }
+}
+
+// ---- red-team F-01: the checker takes the CITATION as input ----
+
+/// What the person who is checking expects the proof to be about. Any field set must match what the proof
+/// (and the signed release and edition record) really say, or the check FAILS: a valid proof for another
+/// passage, edition or release must never pass for the one that was cited.
+#[derive(Default, Clone)]
+pub struct Expect {
+    /// `ibf-proof/2`: the selector must be exactly this prefix.
+    pub prefix: Option<String>,
+    /// `ibf-proof/2`: the selector must be exactly this range.
+    pub range: Option<(String, String)>,
+    /// `ibf-proof/1`: the proved piece must be this id.
+    pub piece: Option<String>,
+    /// The signed edition record's `edition_id`.
+    pub edition_id: Option<String>,
+    /// A prefix (at least 16 hex characters) of the signed `release_digest`.
+    pub digest: Option<String>,
+}
+
+pub fn check_selector_expect(proof: &Value, e: &Expect) -> R<()> {
+    let f = |m: &str| Fail::new("P3", "-", m.to_string());
+    let sel = &proof["selector"];
+    if let Some(p) = &e.prefix {
+        if sel.get("prefix").and_then(|x| x.as_str()) != Some(p.as_str()) {
+            return Err(f("the proof's selector is not the cited prefix: a proof for another passage"));
+        }
+    }
+    if let Some((a, b)) = &e.range {
+        let r = sel.get("range").and_then(|x| x.as_array());
+        let ok = r.map(|r| r.first().and_then(|x| x.as_str()) == Some(a.as_str()) && r.get(1).and_then(|x| x.as_str()) == Some(b.as_str())).unwrap_or(false);
+        if !ok {
+            return Err(f("the proof's selector is not the cited range: a proof for another passage"));
+        }
+    }
+    if let Some(p) = &e.piece {
+        if str_field(proof, "piece_id") != Some(p.as_str()) {
+            return Err(f("the proof is for a different piece than the one cited"));
+        }
+    }
+    if (e.prefix.is_some() || e.range.is_some()) && str_field(proof, "format") != Some("ibf-proof/2") {
+        return Err(f("a cited run needs an ibf-proof/2"));
+    }
+    Ok(())
 }

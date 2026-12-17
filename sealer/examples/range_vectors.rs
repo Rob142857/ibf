@@ -5,7 +5,7 @@ use ibf_seal::bundle;
 use ibf_seal::keyhist;
 use ibf_seal::keys;
 use ibf_seal::pkg::Package;
-use ibf_seal::proof::{self, Select};
+use ibf_seal::proof::{self, Expect, Select};
 use ibf_seal::seal::{self, SealParams};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -101,6 +101,15 @@ fn main() {
             f(&mut t);
             add(&format!("bad: {n}"), t, "a mutated copy of 'middle two pieces'");
         }
+        // red-team F-06: a range that ends at a leaf id, but whose run stops at the leaf record
+        {
+            let leaf = ids.iter().find(|i| ibf_seal::ids::parse_piece_id(i).map(|p| p.line.is_none()).unwrap_or(false)).unwrap().clone();
+            // an honest proof of [leaf, first line] (support and neighbours are correct) that CLAIMS to be the whole leaf
+            let first_line = ids.iter().find(|i| i.starts_with(&format!("{leaf}/"))).unwrap().clone();
+            let mut cut = proof::make_range_proof(&pkg, Select::Range(&leaf, &first_line)).unwrap();
+            cut["selector"] = json!({"range": [leaf, leaf]});
+            add("bad: range ends at a leaf but the run stops at the leaf record (F-06)", cut, "a hand-cut proof; any checker must FAIL it");
+        }
         // bundles
         let mut bundles = Vec::new();
         let good = [
@@ -129,6 +138,30 @@ fn main() {
                 let expect = if !r.signed || !r.proof_ok { "FAIL" } else if !r.trusted { "NOT PROVEN" } else { "PASS" };
                 assert_eq!(expect, "FAIL", "{n2} must fail");
                 bundles.push(json!({"name": format!("bad: {n2} ({n})"), "expect": expect, "pin": fp, "bundle": t}));
+            }
+        }
+        // red-team F-01: the citation is an input; a valid bundle for something else must FAIL
+        {
+            let page = proof::make_range_proof(&pkg, Select::Prefix("ani-1913-v2/0016")).unwrap();
+            let b = bundle::make_bundle(&pkg, page).unwrap();
+            let digest = ibf_seal::canon::release_digest(&b["release"]).unwrap();
+            let one = bundle::make_bundle(&pkg, proof::make_proof(&pkg, "ani-1913-v2/0016/t03").unwrap()).unwrap();
+            let mut no_ed = b.clone();
+            no_ed.as_object_mut().unwrap().remove("edition");
+            no_ed.as_object_mut().unwrap().remove("edition_sig");
+            let cases: Vec<(&str, &Value, Value, Expect)> = vec![
+                ("cited page and edition and digest match", &b, json!({"expect_prefix": "ani-1913-v2/0016", "expect_edition": "ani-1913-v2.r1", "expect_digest": &digest[..32]}), Expect { prefix: Some("ani-1913-v2/0016".into()), edition_id: Some("ani-1913-v2.r1".into()), digest: Some(digest[..32].to_string()), ..Default::default() }),
+                ("cited a different page", &b, json!({"expect_prefix": "ani-1913-v2/0017"}), Expect { prefix: Some("ani-1913-v2/0017".into()), ..Default::default() }),
+                ("cited a different edition", &b, json!({"expect_edition": "ani-1913-v2.r2"}), Expect { edition_id: Some("ani-1913-v2.r2".into()), ..Default::default() }),
+                ("cited a different release digest", &b, json!({"expect_digest": "0".repeat(32)}), Expect { digest: Some("0".repeat(32)), ..Default::default() }),
+                ("cited edition but the bundle holds no edition record", &no_ed, json!({"expect_edition": "ani-1913-v2.r1"}), Expect { edition_id: Some("ani-1913-v2.r1".into()), ..Default::default() }),
+                ("cited piece matches", &one, json!({"expect_piece": "ani-1913-v2/0016/t03"}), Expect { piece: Some("ani-1913-v2/0016/t03".into()), ..Default::default() }),
+                ("cited another piece", &one, json!({"expect_piece": "ani-1913-v2/0016/t02"}), Expect { piece: Some("ani-1913-v2/0016/t02".into()), ..Default::default() }),
+            ];
+            for (n, bb, cite, ex) in cases {
+                let r = bundle::check_bundle_expect(bb, Some(fp.clone()), None, &ex);
+                let expect = if !r.signed || !r.proof_ok { "FAIL" } else if !r.trusted { "NOT PROVEN" } else if !r.complete_tail { "PARTIAL" } else { "PASS" };
+                bundles.push(json!({"name": format!("citation: {n}"), "expect": expect, "pin": fp, "cite": cite, "bundle": bb}));
             }
         }
         sets.push(json!({
