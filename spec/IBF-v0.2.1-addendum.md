@@ -73,7 +73,7 @@ Tree, leaves and root are unchanged (Merkle v2). A page is a run, because a leaf
 {"format":"ibf-proof/2","collection","release",
  "selector":{"prefix":"<id>"}  |  {"range":["<first id>","<last id>"]},
  "leaf_count":n, "run_start":i,
- "before": null | {"piece":{…}} | {"hidden":"<96 hex>"},   // the leaf just before the run
+ "before": null | {"piece":{…}},                         // the leaf just before the run; MUST be a named piece (null only at index 0)
  "pieces":[ {sealed-form piece}, … ],                      // the run, in byte order
  "after":  null | {"piece":{…}} | {"hidden":"<96 hex>"},   // the leaf just after the run
  "support":[ "<96 hex>", … ],                              // outside subtrees, left to right
@@ -97,9 +97,9 @@ R7 A hidden neighbour (a gated entry, or a public piece whose id is withheld) is
  "release":{the release payload}, "release_sig":"<9254 hex chars + newline>",
  "publisher_key":{the publisher-key.json}}
 ```
-B1 The bundle holds no package, so a checker needs no network and no folder. The proof's `release_root` MUST equal the payload's.
+B1 The bundle holds no package, so a checker needs no network and no folder. The proof's `release_root` MUST equal the payload's, and a checker MUST check it (the reference sealer does, with a mutation test vector).
 B2 A checker verifies the release signature under the key history, then the proof against the signed root (rules S3, D). The bundle proves nothing about WHO the publisher is: the answer is **NOT PROVEN** (exit 3) unless the checker is given `--pin <fingerprint>` or a `--key-history` from a source it trusts (SEALING section 9).
-B3 A bundle is small: the proof plus the payload plus the key file plus the signature (about 15 to 20 KB for a run: the signature is 9.3 KB and the public key 5.2 KB in hex) so it can sit in a URL fragment target, an email, or a QR code.
+B3 A bundle is small: the proof plus the payload plus the key file plus the signature (about 15 to 20 KB for a one-piece run (the signature is 9.3 KB and the public key 5.2 KB in hex); a page run also carries its pieces, so usually under 120 KB) so it can sit in a URL fragment target, an email, or a QR code.
 
 ## F. Not in this addendum
 Sealing layers, entities, provenance and `book.json` (v0.3 items 6, 7, 9 of the audit), the signed change list between editions (8), attachments or blobs (10), and any pin on a public network.
