@@ -115,8 +115,40 @@ function webp(b) {
   return good;
 }
 
-const TYPES = { "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
-const OWN = { "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
+// ---- text types (class T): csv, tsv, json (AT4d + Fable M1/M2) ----
+import { strictParse } from "./strictjson.mjs";
+const MAX_COLS = 1024, MAX_ROWS = 1e6;
+function table(sep) {
+  return (b) => {
+    let t; try { t = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b); } catch { return fail("not valid UTF-8"); }
+    if (t.charCodeAt(0) === 0xfeff) return fail("byte order mark");
+    if (t !== t.normalize("NFC")) return fail("text is not NFC");
+    if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(t)) return fail("control or banned character (B2); CR is refused");
+    if (sep === "," && t.includes("\t")) return fail("TAB is only the TSV separator");
+    const rows = t.endsWith("\n") ? t.slice(0, -1).split("\n") : t.split("\n");
+    if (rows.length > MAX_ROWS) return fail("too many rows");
+    let cols = -1;
+    for (let r = 0; r < rows.length; r++) {
+      const cells = [];
+      if (sep === "\t") { if (rows[r].includes('"')) return fail("quote in TSV"); cells.push(...rows[r].split("\t")); }
+      else { // RFC 4180 on one line (embedded newlines are not allowed: they would hide rows)
+        const line = rows[r]; let i = 0;
+        for (;;) {
+          if (line[i] === '"') { let v = ""; i++; for (;;) { if (i >= line.length) return fail(`row ${r + 1}: unterminated quote (multi-line cells are not allowed)`); if (line[i] === '"') { if (line[i + 1] === '"') { v += '"'; i += 2; continue; } i++; break; } v += line[i++]; } cells.push(v); }
+          else { let j = line.indexOf(",", i); if (j < 0) j = line.length; const v = line.slice(i, j); if (v.includes('"')) return fail(`row ${r + 1}: stray quote`); cells.push(v); i = j; }
+          if (i >= line.length) break; if (line[i] !== ",") return fail(`row ${r + 1}: bad cell end`); i++; if (i === line.length) { cells.push(""); break; }
+        }
+      }
+      if (cols < 0) cols = cells.length; else if (cells.length !== cols) return fail(`row ${r + 1}: ${cells.length} columns, expected ${cols}`);
+      if (cols > MAX_COLS) return fail("too many columns");
+      for (const c of cells) if (/^\s*[=+\-@]/.test(c) && !/^\s*-?[0-9]+(\.[0-9]+)?\s*$/.test(c)) return fail(`row ${r + 1}: cell starts with a formula character (= + - @)`);
+    }
+    return rows.length ? good : fail("empty table");
+  };
+}
+const jsonWalker = (b) => { try { strictParse(b, { maxBytes: 20971520 }); return good; } catch (e) { return fail("JSON: " + e.message); } };
+const TYPES = { "text/csv": table(","), "text/tab-separated-values": table("\t"), "application/json": jsonWalker, "image/png": png, "image/jpeg": jpeg, "image/webp": webp };
+const OWN = { "text/csv": "csv", "text/tab-separated-values": "tsv", "application/json": "json", "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp" };
 export function checkMedia(mediaType, bytes) {
   const walker = TYPES[mediaType];
   if (!walker) return fail(`no structural check for ${mediaType}: FAIL, not a note`);

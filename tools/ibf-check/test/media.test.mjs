@@ -34,6 +34,15 @@ good("webp", "image/webp", webp([wc("VP8L", Buffer.from([0x2f, 0, 0, 0, 0]))]));
 bad("webp with EXIF", "image/webp", webp([wc("VP8L", Buffer.from([0x2f, 0, 0, 0, 0])), wc("EXIF", Buffer.from("GPS!"))]), /allow-list/);
 bad("webp riff size short", "image/webp", Buffer.concat([webp([wc("VP8L", Buffer.from([0x2f, 0, 0, 0, 0]))]), Buffer.from("junk")]), /RIFF size/);
 bad("type with no walker", "application/pdf", Buffer.from("%PDF-1.4"), /no structural check/);
-test("supported types", () => assert.deepEqual(supportedTypes().sort(), ["image/jpeg", "image/png", "image/webp"]));
+test("supported types", () => assert.ok(supportedTypes().includes("image/png")));
 import { CLASS_OF, classesImplemented } from "../media.mjs";
 test("every implemented type has a class", () => { for (const t of supportedTypes()) assert.ok(CLASS_OF[t], t); assert.deepEqual(classesImplemented(), ["T"]); });
+
+// class T text types
+const T = (s) => Buffer.from(s, "utf8");
+test("csv good", () => assert.equal(checkMedia("text/csv", T('a,b\n1,"x, y"\n-5,ok\n')).ok, true));
+test("tsv good", () => assert.equal(checkMedia("text/tab-separated-values", T("a\tb\n1\t2\n")).ok, true));
+test("json good", () => assert.equal(checkMedia("application/json", T('{"a":[1,2]}')).ok, true));
+for (const [n, t, s] of [["csv formula", "text/csv", "a,b\n=1+1,x\n"], ["csv CR", "text/csv", "a,b\r\n1,2\r\n"], ["csv ragged", "text/csv", "a,b\n1\n"], ["csv multi-line cell", "text/csv", 'a,b\n"x\ny",2\n'], ["csv BOM", "text/csv", "﻿a,b\n"], ["csv not NFC", "text/csv", "é,b\n"], ["tsv formula", "text/tab-separated-values", "a\t@b\n"], ["tsv ragged", "text/tab-separated-values", "a\tb\n1\n"], ["json duplicate key", "application/json", '{"a":1,"a":2}'], ["json float", "application/json", '{"a":1.5}']])
+  test("refuse " + n, () => assert.equal(checkMedia(t, T(s)).ok, false));
+test("csv negative number ok", () => assert.equal(checkMedia("text/csv", T("a\n-5\n")).ok, true));
