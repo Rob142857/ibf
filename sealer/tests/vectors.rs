@@ -183,7 +183,7 @@ fn negative_non_nfc_text_is_refused_s1() {
     let v = vectors();
     let n = neg(&v, "non_nfc_text");
     assert!(jcs(&n["piece"]).is_err());
-    assert!(sealed_piece(&n["piece"], "ani-1913-v2", None).is_err());
+    assert!(sealed_piece(&n["piece"], "ani-1913-v2", None, false).is_err());
     // in a package: refused, never normalised
     let mut f = sealed_files(&v);
     let line = serde_json::to_string(&n["piece"]).unwrap();
@@ -199,7 +199,7 @@ fn negative_control_character_is_refused_s1() {
     let v = vectors();
     let n = neg(&v, "control_character");
     assert!(jcs(&n["piece"]).is_err());
-    assert!(sealed_piece(&n["piece"], "ani-1913-v2", None).is_err());
+    assert!(sealed_piece(&n["piece"], "ani-1913-v2", None, false).is_err());
 }
 
 #[test]
@@ -470,7 +470,7 @@ fn special_characters_are_sealed_as_utf8_with_minimal_escapes() {
     // the leaf whose source_sha256 is empty
     let l = &v["piece_leaf_empty_source"];
     assert_eq!(piece_hash(&l["piece"]).unwrap(), s(l, "h"));
-    let sealed = sealed_piece(&l["piece"], "ani-1913-v2", None).unwrap();
+    let sealed = sealed_piece(&l["piece"], "ani-1913-v2", None, false).unwrap();
     assert_eq!(piece_hash(&sealed).unwrap(), s(l, "h"));
 }
 

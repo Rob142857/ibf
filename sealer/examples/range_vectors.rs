@@ -2,6 +2,7 @@
 //! ibf-bundle/1 cases from two sealed TEST packages (seeds are fixed, nothing is secret).
 //! cargo run -q --example range_vectors > vectors/ibf-proof2-bundle-vectors-v1.json
 use ibf_seal::bundle;
+use ibf_seal::keyhist;
 use ibf_seal::keys;
 use ibf_seal::pkg::Package;
 use ibf_seal::proof::{self, Select};
@@ -142,6 +143,82 @@ fn main() {
             "bundles": bundles,
         }));
     }
+
+    // ---- multi-key histories: rotation and revocation (bundle cases only) ----
+    let mk = |tag: &str, seed: [u8; 32], asserted: &str, dir: &Path| -> seal::SealOutput {
+        let _ = tag;
+        let p = SealParams {
+            collection: "ani-1913-v2".into(),
+            release: "stage0/ani-1913-v2/2026-11-25c".into(),
+            edition: 1,
+            publisher: "did:example:IBF-TEST".into(),
+            rights_basis: "test data".into(),
+            asserted_at: asserted.into(),
+            prev_release_root: String::new(),
+            gated_ids: vec![],
+            gated_out: None,
+            decoys: 0,
+        };
+        seal::seal(dir, &seed, &p, &mut |n| Ok(vec![7u8; n])).unwrap()
+    };
+    let fpk = |s: &[u8; 32]| keys::fingerprint(&keys::public_key(s));
+    let (sa, sb) = ([1u8; 32], [2u8; 32]);
+    let (fa, fb) = (fpk(&sa), fpk(&sb));
+    let read_kf = |d: &Path| -> Value { serde_json::from_slice(&std::fs::read(d.join("seal/publisher-key.json")).unwrap()).unwrap() };
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ani-sample");
+    let mut mkb = Vec::new();
+    let mut push = |name: &str, b: &Value, pin: Option<String>, kh: Option<Value>, expect: &str| {
+        let r = bundle::check_bundle(b, pin.clone(), kh.clone());
+        let got = if !r.signed || !r.proof_ok { "FAIL" } else if !r.trusted { "NOT PROVEN" } else if !r.complete_tail { "PARTIAL" } else { "PASS" };
+        assert_eq!(got, expect, "{name}");
+        mkb.push(json!({"name": name, "expect": expect, "pin": pin, "key_history": kh, "bundle": b}));
+    };
+    // 1. rotation A -> B, release signed by B
+    let d1 = tmp.path().join("rot");
+    copy_dir(&fixture_dir, &d1);
+    mk("a", sa, "2026-12-15T00:00:00Z", &d1);
+    keyhist::rotate(&d1, &sa, &sb, "2026-12-16T00:00:00Z").unwrap();
+    mk("b", sb, "2026-12-16T00:00:00Z", &d1);
+    let pkg1 = Package::dir(&d1).unwrap();
+    let kh1 = read_kf(&d1);
+    let b1 = bundle::make_bundle(&pkg1, proof::make_range_proof(&pkg1, Select::Prefix("ani-1913-v2/0016")).unwrap()).unwrap();
+    push("rotation: pin on the NEW key (signer)", &b1, Some(fb.clone()), None, "PASS");
+    push("rotation: pin on the OLD key, no trusted history", &b1, Some(fa.clone()), None, "FAIL");
+    push("rotation: pin on the OLD key with the trusted history", &b1, Some(fa.clone()), Some(kh1.clone()), "PASS");
+    push("rotation: no pin, trusted history", &b1, None, Some(kh1.clone()), "PASS");
+    push("rotation: no pin, no history", &b1, None, None, "NOT PROVEN");
+    // a trusted history that is NOT a continuation of the bundle's (a fork): the bundle names only key B, the trusted file only key A
+    let d1b = tmp.path().join("forkbase");
+    copy_dir(&fixture_dir, &d1b);
+    mk("a", sa, "2026-12-15T00:00:00Z", &d1b);
+    let kh_only_a = read_kf(&d1b);
+    push("rotation: trusted history is a different fork (only key A, bundle shows A then B: not a prefix of the trusted one)", &b1, None, Some(kh_only_a), "FAIL");
+    // 2. revocation of A at 14 Dec; release signed by A and asserted 15 Dec (after the revocation) must fail
+    let d2 = tmp.path().join("revoked");
+    copy_dir(&fixture_dir, &d2);
+    mk("a", sa, "2026-12-15T00:00:00Z", &d2);
+    keyhist::revoke(&d2, &sa, &fa, "2026-12-14T00:00:00Z").unwrap();
+    let pkg2 = Package::dir(&d2).unwrap();
+    let kh2 = read_kf(&d2);
+    let b2 = bundle::make_bundle(&pkg2, proof::make_proof(&pkg2, "ani-1913-v2/0016/t03").unwrap()).unwrap();
+    push("revocation: release asserted AFTER the key was revoked (pin)", &b2, Some(fa.clone()), Some(kh2.clone()), "FAIL");
+    // 3. same revocation, release asserted BEFORE it: accepted (documented limit: asserted_at is the publisher's own claim)
+    let d3 = tmp.path().join("backdated");
+    copy_dir(&fixture_dir, &d3);
+    mk("a", sa, "2026-12-10T00:00:00Z", &d3);
+    keyhist::revoke(&d3, &sa, &fa, "2026-12-14T00:00:00Z").unwrap();
+    let pkg3 = Package::dir(&d3).unwrap();
+    let kh3 = read_kf(&d3);
+    let b3 = bundle::make_bundle(&pkg3, proof::make_proof(&pkg3, "ani-1913-v2/0016/t03").unwrap()).unwrap();
+    push("revocation: release asserted BEFORE the revocation (accepted, see SEALING section 9)", &b3, Some(fa.clone()), Some(kh3.clone()), "PASS");
+    sets.push(json!({
+        "label": "multikey",
+        "note": "Bundles only. `key_history` is the trusted publisher-key.json the checker was given (null = none). Keys: seed A = bytes of 1, seed B = bytes of 2.",
+        "fingerprint_a": fa,
+        "fingerprint_b": fb,
+        "bundles": mkb,
+    }));
+
     let doc = json!({
         "format": "ibf-proof2-bundle-vectors/1",
         "note": "TEST DATA. Seeds are fixed (all bytes 9). Each case says what a correct checker must answer: PASS, PARTIAL (proof sound, end of the run not proven to be the end of the public pieces), NOT PROVEN (bundle sound, signer not confirmed), FAIL. For proofs: check against the set's release_root. For bundles: check with the case's pin.",

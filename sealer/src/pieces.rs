@@ -59,7 +59,7 @@ fn image_path_for(images: &Value, leaf: &str) -> Option<String> {
 }
 
 /// Build the sealed form of one record. `image` overrides the record's own image hash and size.
-pub fn sealed_piece(rec: &Value, collection: &str, image: Option<(String, u64)>) -> Result<Value, String> {
+pub fn sealed_piece(rec: &Value, collection: &str, image: Option<(String, u64)>, text_only: bool) -> Result<Value, String> {
     let id = str_field(rec, "id").ok_or("record has no id")?;
     let pid = parse_piece_id(id).ok_or("id does not follow the id grammar")?;
     if pid.collection != collection {
@@ -84,6 +84,15 @@ pub fn sealed_piece(rec: &Value, collection: &str, image: Option<(String, u64)>)
             }
             let pp = rec.get("printed_page").and_then(|t| t.as_str()).ok_or("leaf has no printed_page")?;
             check_text(pp)?;
+            if text_only {
+                // profile text-book/1 (B7t): no image of any kind; the sealed leaf is {id, kind, printed_page}
+                for k in ["image", "width", "height", "box"] {
+                    if rec.get(k).is_some() {
+                        return Err(format!("a text-book/1 leaf must not carry {k:?} (B7t)"));
+                    }
+                }
+                return Ok(json!({"id": id, "kind": "leaf", "printed_page": pp}));
+            }
             let im = rec.get("image").ok_or("leaf has no image")?;
             let mt = str_field(im, "media_type").ok_or("image has no media_type")?;
             if !["image/webp", "image/png", "image/jpeg"].contains(&mt) {
@@ -118,6 +127,14 @@ pub fn sealed_piece(rec: &Value, collection: &str, image: Option<(String, u64)>)
 /// itself. With `no_media`, a missing media file falls back to the record's own hash (unchecked).
 pub fn load_pieces(pkg: &Package, book: &Value, no_media: bool) -> R<BTreeMap<String, Value>> {
     let collection = str_field(book, "collection").unwrap_or("");
+    let text_only = match str_field(book, "profile") {
+        None | Some("page-image-book/1") => false,
+        Some("text-book/1") => true,
+        Some(other) => return Err(Fail::new("S0", "-", format!("book.json profile {other:?} is not page-image-book/1 or text-book/1"))),
+    };
+    if text_only && (pkg.exists("images.json") || !pkg.list("media").is_empty()) {
+        return Err(Fail::new("S1", "-", "a text-book/1 package must have no images.json and no media/ (K1)"));
+    }
     let images = match pkg.read("images.json") {
         Some(b) => parse_json(&b, "images.json", "S1")?,
         None => Value::Null,
@@ -145,7 +162,7 @@ pub fn load_pieces(pkg: &Package, book: &Value, no_media: bool) -> R<BTreeMap<St
                 return Err(Fail::new("S1", id, format!("piece is in {f} but its leaf is {pleaf}")));
             }
             let mut image = None;
-            if pkind == PieceKind::Leaf {
+            if pkind == PieceKind::Leaf && !text_only {
                 let rel = image_path_for(&images, &pleaf);
                 let data = match &rel {
                     Some(r) if safe_rel_path(r).is_ok() => pkg.read(r),
@@ -167,7 +184,7 @@ pub fn load_pieces(pkg: &Package, book: &Value, no_media: bool) -> R<BTreeMap<St
                     None => return Err(Fail::new("S1", id, "the image file is missing from the package")),
                 }
             }
-            let sp = sealed_piece(&rec, collection, image).map_err(|m| Fail::new("S1", id.clone(), m))?;
+            let sp = sealed_piece(&rec, collection, image, text_only).map_err(|m| Fail::new("S1", id.clone(), m))?;
             if out.insert(id.clone(), sp).is_some() {
                 return Err(Fail::new("S1", id, "duplicate piece id"));
             }
