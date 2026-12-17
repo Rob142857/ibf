@@ -2,9 +2,10 @@
 // not from the Rust code. Offline, no dependencies. Apache-2.0.
 //   import { checkProof2 } from "./proof2.mjs";  checkProof2(proof, { releaseRoot, collection, release }) -> { result, why }
 // result: "PASS" | "PARTIAL" (sound, but the run's end is not proven to be the end of the public pieces: `after` is hidden) | "FAIL".
-import { createHash } from "node:crypto";
+import { sha3Hex, sha3, mldsaVerify } from "./lib/crypto.mjs";
+import { utf8, fromHex, cat, cmpBytes } from "./lib/bytes.mjs";
 
-const H = (s) => createHash("sha3-384").update(Buffer.from(s, "utf8")).digest("hex");
+const H = (s) => sha3Hex(utf8(s));
 const jcsStr = (o) => {
   if (Array.isArray(o)) return "[" + o.map(jcsStr).join(",") + "]";
   if (o && typeof o === "object") return "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + jcsStr(o[k])).join(",") + "}";
@@ -35,7 +36,7 @@ const leafHash = (x) => H("IBF_LEAF_v2" + x);
 const nodeHash = (x, y) => H("IBF_NODE_v2" + x + y);
 export const boundRoot = (count, plain) => H("IBF_ROOT_v2" + String(count) + ":" + plain);
 const k2 = (n) => { let k = 1; while (k * 2 < n) k *= 2; return k; }; // largest power of two strictly below n (n >= 2)
-const cmp = (a, b) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+const cmp = (a, b) => cmpBytes(utf8(a), utf8(b));
 
 /** Rebuild the plain root of an n-leaf tree from known leaf hashes (start index lo) and the outside-subtree hashes in `support`. */
 function rebuild(n, lo, known, support) {
@@ -114,12 +115,9 @@ export function checkProof2(p, ctx) {
 }
 
 // ---- ibf-bundle/1: release shape, release_digest, ML-DSA-87 signature (context "ibf-release-v1"), pin, then the proof against the SIGNED root ----
-import { createPublicKey, verify as cverify } from "node:crypto";
-const hexBuf = (h) => Buffer.from(h, "hex");
-const b64u = (b) => b.toString("base64url");
+const hexBuf = (h) => fromHex(h);
 
-const pubOf = (k) => createPublicKey({ key: { kty: "AKP", alg: "ML-DSA-87", pub: b64u(hexBuf(k.public_key)) }, format: "jwk" });
-const mlVerify = (k, ctxStr, msg, sigHex) => { try { return cverify(null, msg, { key: pubOf(k), context: Buffer.from(ctxStr) }, hexBuf(sigHex)); } catch { return false; } };
+const mlVerify = (k, ctxStr, msg, sigHex) => { try { return mldsaVerify(k.public_key, ctxStr, msg, fromHex(sigHex)); } catch { return false; } };
 
 /** SEALING.md section 9: parse a key history; every endorsement and revocation must verify. Returns an error string or "". */
 export function historyError(pk) {
@@ -128,20 +126,20 @@ export function historyError(pk) {
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
     if (!/^[0-9a-f]+$/.test(k.public_key ?? "")) return "public_key is not hex";
-    if (H_raw(hexBuf(k.public_key)) !== k.fingerprint) return "fingerprint is not SHA3-384 of the public key";
+    if (sha3Hex(hexBuf(k.public_key)) !== k.fingerprint) return "fingerprint is not SHA3-384 of the public key";
     if (fps.has(k.fingerprint)) return "key repeated in history";
     fps.add(k.fingerprint);
     if (i > 0 && keys[i - 1].valid_from > k.valid_from) return "valid_from goes backwards";
     if (i === 0) { if (k.endorsement) return "first key must not carry an endorsement"; continue; }
     const by = keys[i - 1];
     if (!k.endorsement || k.endorsement.by !== by.fingerprint) return "key is not endorsed by the key before it";
-    const msg = Buffer.concat([Buffer.from("IBF_KEYROTATE_v1"), Buffer.from(`${pk.publisher}|${by.fingerprint}|${k.valid_from}|`, "utf8"), hexBuf(k.public_key)]);
+    const msg = cat(utf8("IBF_KEYROTATE_v1"), utf8(`${pk.publisher}|${by.fingerprint}|${k.valid_from}|`), hexBuf(k.public_key));
     if (!mlVerify(by, "ibf-key-rotate-v1", msg, k.endorsement.signature)) return "endorsement signature does not verify";
     if (by.revocation && k.valid_from >= by.revocation.revoked_at) return "a revoked key endorsed a later key";
   }
   for (let i = 0; i < keys.length; i++) {
     const r = keys[i].revocation; if (!r) continue;
-    const msg = Buffer.concat([Buffer.from("IBF_KEYREVOKE_v1"), Buffer.from(`${keys[i].fingerprint}|${r.revoked_at}`, "utf8")]);
+    const msg = cat(utf8("IBF_KEYREVOKE_v1"), utf8(`${keys[i].fingerprint}|${r.revoked_at}`));
     if (!keys.slice(i).some((k) => mlVerify(k, "ibf-key-revoke-v1", msg, r.signature))) return "revocation signature does not verify";
   }
   return "";
@@ -165,8 +163,8 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
       eff = trusted;
     }
     if (typeof b.release_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.release_sig)) return fail("release_sig is not 9254 lowercase hex");
-    const digest = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_RELEASE_v1"), Buffer.from(jcsStr(rel), "utf8")])).digest();
-    const asserted = rel.rights_claim?.asserted_at; const digestHex = digest.toString("hex");
+    const digest = sha3(cat(utf8("IBF_RELEASE_v1"), utf8(jcsStr(rel))));
+    const asserted = rel.rights_claim?.asserted_at; const digestHex = toHexStr(digest);
     const signer = eff.keys.find((k) => mlVerify(k, "ibf-release-v1", digest, b.release_sig.trim()));
     if (!signer) return fail("signature does not verify under any key in the history");
     if (signer.revocation && asserted >= signer.revocation.revoked_at) return fail("signing key was revoked at or before asserted_at");
@@ -182,7 +180,7 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
       if (!ed || ed.format !== "ibf-edition/1") return fail("edition record shape");
       if (ex.edition_id !== undefined && ed.edition_id !== ex.edition_id) return fail("cited edition is not the bundle's edition");
       if (ed.sealed_release !== rel.release_root || ed.release_digest !== digestHex) return fail("edition record does not name this release");
-      const eh = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_EDITION_v1"), Buffer.from(jcsStr(ed), "utf8")])).digest();
+      const eh = sha3(cat(utf8("IBF_EDITION_v1"), utf8(jcsStr(ed))));
       if (typeof b.edition_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.edition_sig)) return fail("edition_sig missing or not 9254 hex");
       const es = eff.keys.find((k) => mlVerify(k, "ibf-edition-v1", eh, b.edition_sig.trim()));
       if (!es) return fail("edition record signature does not verify");
@@ -199,7 +197,7 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
     return pr;
   } catch (e) { return fail(e.message); }
 }
-const H_raw = (buf) => createHash("sha3-384").update(buf).digest("hex");
+const toHexStr = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** ibf-proof/1: one piece with its sibling path (SEALING.md section 6). */
 export function checkProof1(p, ctx) {

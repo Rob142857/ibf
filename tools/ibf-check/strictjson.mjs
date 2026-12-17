@@ -16,7 +16,7 @@ export function strictParse(input, opt = {}) {
     if (input[0] === 0xef && input[1] === 0xbb && input[2] === 0xbf) bad("byte order mark");
     try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(input); } catch { bad("not valid UTF-8"); }
   }
-  if (typeof input === "string" && Buffer.byteLength(input) > maxBytes) bad("input larger than limit");
+  if (typeof input === "string" && new TextEncoder().encode(input).length > maxBytes) bad("input larger than limit");
   let i = 0;
   const ws = () => { while (i < text.length && " \t\n\r".includes(text[i])) i++; };
   const loneSurr = (s) => /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(s);

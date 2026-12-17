@@ -1,0 +1,20 @@
+{
+  "name": "@ibf/check",
+  "version": "0.2.1-dev",
+  "description": "IBF checker: one JS package for Node, Workers and browsers (offline, no network calls)",
+  "type": "module",
+  "license": "Apache-2.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.mjs",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}
