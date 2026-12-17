@@ -11,7 +11,7 @@ const VEC = join(ROOT, "sealer/vectors/ibf-proof2-bundle-vectors-v1.json");
 const skip = existsSync(VEC) ? false : "vectors not on this machine";
 if (!skip) {
   const v = JSON.parse(readFileSync(VEC, "utf8"));
-  for (const s of v.sets) for (const c of s.proofs) {
+  for (const s of v.sets) for (const c of s.proofs ?? []) {
     test(`proof/2 [${s.label}] ${c.name}`, () => {
       const r = checkProof2(c.proof, { releaseRoot: s.release_root, collection: s.collection, release: s.release });
       assert.equal(r.result, c.expect, r.why);
@@ -24,7 +24,7 @@ if (!skip) {
   const v = JSON.parse(readFileSync(VEC, "utf8"));
   for (const s of v.sets) for (const c of s.bundles) {
     test(`bundle [${s.label}] ${c.name}`, () => {
-      const r = checkBundle(c.bundle, c.pin);
+      const r = checkBundle(c.bundle, c.pin, c.key_history ?? null);
       assert.equal(r.result, c.expect, r.why);
     });
   }

@@ -86,37 +86,66 @@ import { createPublicKey, verify as cverify } from "node:crypto";
 const hexBuf = (h) => Buffer.from(h, "hex");
 const b64u = (b) => b.toString("base64url");
 
-export function checkBundle(b, pin) {
+const pubOf = (k) => createPublicKey({ key: { kty: "AKP", alg: "ML-DSA-87", pub: b64u(hexBuf(k.public_key)) }, format: "jwk" });
+const mlVerify = (k, ctxStr, msg, sigHex) => { try { return cverify(null, msg, { key: pubOf(k), context: Buffer.from(ctxStr) }, hexBuf(sigHex)); } catch { return false; } };
+
+/** SEALING.md section 9: parse a key history; every endorsement and revocation must verify. Returns an error string or "". */
+export function historyError(pk) {
+  if (!pk || pk.format !== "ibf-publisher-key/1" || pk.sig_alg !== "ML-DSA-87" || !Array.isArray(pk.keys) || !pk.keys.length) return "publisher key history shape";
+  const keys = pk.keys, fps = new Set();
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!/^[0-9a-f]+$/.test(k.public_key ?? "")) return "public_key is not hex";
+    if (H_raw(hexBuf(k.public_key)) !== k.fingerprint) return "fingerprint is not SHA3-384 of the public key";
+    if (fps.has(k.fingerprint)) return "key repeated in history";
+    fps.add(k.fingerprint);
+    if (i > 0 && keys[i - 1].valid_from > k.valid_from) return "valid_from goes backwards";
+    if (i === 0) { if (k.endorsement) return "first key must not carry an endorsement"; continue; }
+    const by = keys[i - 1];
+    if (!k.endorsement || k.endorsement.by !== by.fingerprint) return "key is not endorsed by the key before it";
+    const msg = Buffer.concat([Buffer.from("IBF_KEYROTATE_v1"), Buffer.from(`${pk.publisher}|${by.fingerprint}|${k.valid_from}|`, "utf8"), hexBuf(k.public_key)]);
+    if (!mlVerify(by, "ibf-key-rotate-v1", msg, k.endorsement.signature)) return "endorsement signature does not verify";
+    if (by.revocation && k.valid_from >= by.revocation.revoked_at) return "a revoked key endorsed a later key";
+  }
+  for (let i = 0; i < keys.length; i++) {
+    const r = keys[i].revocation; if (!r) continue;
+    const msg = Buffer.concat([Buffer.from("IBF_KEYREVOKE_v1"), Buffer.from(`${keys[i].fingerprint}|${r.revoked_at}`, "utf8")]);
+    if (!keys.slice(i).some((k) => mlVerify(k, "ibf-key-revoke-v1", msg, r.signature))) return "revocation signature does not verify";
+  }
+  return "";
+}
+
+/** checkBundle(bundle, pin, trustedHistory): trustedHistory is a publisher-key.json you got from a channel you trust (or null). */
+export function checkBundle(b, pin, trusted = null) {
   const fail = (why) => ({ result: "FAIL", why });
   try {
     if (!b || b.format !== "ibf-bundle/1") return fail("bundle format wrong");
     const rel = b.release, pk = b.publisher_key;
     if (!rel || rel.format !== "ibf-release/1" || rel.sig_alg !== "ML-DSA-87") return fail("release shape");
     if (!HEX96.test(rel.release_root ?? "")) return fail("release_root is not 96 hex");
-    if (!pk || pk.format !== "ibf-publisher-key/1" || !Array.isArray(pk.keys) || !pk.keys.length) return fail("publisher key history shape");
+    let he = historyError(pk); if (he) return fail(he);
     if (rel.publisher !== pk.publisher) return fail("release publisher is not the key history's publisher");
-    const fps = new Set();
-    for (const k of pk.keys) {
-      if (H_raw(hexBuf(k.public_key)) !== k.fingerprint) return fail("fingerprint is not SHA3-384 of the public key");
-      if (fps.has(k.fingerprint)) return fail("key repeated in history");
-      fps.add(k.fingerprint);
+    let eff = pk; // the history whose revocations count
+    if (trusted) {
+      he = historyError(trusted); if (he) return fail("trusted history: " + he);
+      if (trusted.publisher !== pk.publisher) return fail("trusted history is for another publisher");
+      if (pk.keys.length > trusted.keys.length || !pk.keys.every((k, i) => JSON.stringify(k.fingerprint) === JSON.stringify(trusted.keys[i].fingerprint))) return fail("bundle history is not a prefix of the trusted one (fork)");
+      eff = trusted;
     }
     if (typeof b.release_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.release_sig)) return fail("release_sig is not 9254 lowercase hex");
     const digest = createHash("sha3-384").update(Buffer.concat([Buffer.from("IBF_RELEASE_v1"), Buffer.from(jcsStr(rel), "utf8")])).digest();
-    const sig = hexBuf(b.release_sig.trim());
     const asserted = rel.rights_claim?.asserted_at;
-    let signer = null;
-    for (const k of pk.keys) {
-      const pub = createPublicKey({ key: { kty: "AKP", alg: "ML-DSA-87", pub: b64u(hexBuf(k.public_key)) }, format: "jwk" });
-      if (cverify(null, digest, { key: pub, context: Buffer.from("ibf-release-v1") }, sig)) { signer = k; break; }
-    }
+    const signer = eff.keys.find((k) => mlVerify(k, "ibf-release-v1", digest, b.release_sig.trim()));
     if (!signer) return fail("signature does not verify under any key in the history");
     if (signer.revocation && asserted >= signer.revocation.revoked_at) return fail("signing key was revoked at or before asserted_at");
-    if (pin !== null && pin !== undefined) { if (!fps.has(pin)) return fail("pin is not a key in the history"); }
+    const hasPin = pin !== null && pin !== undefined;
+    if (hasPin) {
+      if (trusted ? !trusted.keys.some((k) => k.fingerprint === pin) : pin !== signer.fingerprint) return fail(trusted ? "pin is not a key in the trusted history" : "pin is not the key that signed the release");
+    }
     const ctx = { releaseRoot: rel.release_root, collection: rel.collection, release: rel.release };
     const pr = b.proof?.format === "ibf-proof/2" ? checkProof2(b.proof, ctx) : b.proof?.format === "ibf-proof/1" ? checkProof1(b.proof, ctx) : fail("proof format");
     if (pr.result === "FAIL") return pr;
-    if (pin === null || pin === undefined) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin)" };
+    if (!hasPin && !trusted) return { result: "NOT PROVEN", why: "signature is valid but the signer is only the key the file names (no pin, no trusted history)" };
     return pr;
   } catch (e) { return fail(e.message); }
 }
