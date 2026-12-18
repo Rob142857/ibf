@@ -20,8 +20,8 @@
   },
   "aux_id": {
    "type": "string",
-   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~(book|entity|layer|prov|range|file|blob)/[a-z0-9][a-z0-9:._/-]{0,95}$",
-   "description": "Non-page piece id; the ~ sorts after every page id (PV1)."
+   "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*/~(book|entity|layer|prov|range|file|blob|aidx)/(?=.{1,96}$)(?!(?:.*/)?(?:con|nul|aux|prn|com[0-9]|lpt[0-9])(?:/|$))[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*){0,3}$",
+   "description": "Non-page piece id; the ~ sorts after every page id (PV1). The local part follows I-f: no colon, 1 to 96 characters, at most 4 segments, no Windows reserved segment."
   },
   "piece_id_v2": {
    "anyOf": [

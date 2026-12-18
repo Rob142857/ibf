@@ -2,7 +2,7 @@
 // IBF package checker, v0.2 rules K1..K11, plus K12 (signature) only through the sealer, never re-done here. Apache-2.0.
 // Node command line: reads a package folder and the JSON Schemas of the format. The rules themselves live in rules.mjs (runtime-neutral).
 //   node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--key-history <file>] [--json]
-//   exit 0 = PASS or PASS (PARTIAL), 1 = FAILED or ERROR, 2 = the package cannot be read, 3 = NOT PROVEN, 4 = UNKNOWN VERSION (spec 9.2)
+//   exit 0 = PASS or PASS (PARTIAL), 1 = FAILED, 2 = the package cannot be read or an internal ERROR, 3 = NOT PROVEN, 4 = UNKNOWN VERSION (spec 9.2)
 // Schemas: --schemas <dir>, else env IBF_SCHEMAS, else spec/schemas in this repo.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, resolve, relative, delimiter, isAbsolute } from "node:path";

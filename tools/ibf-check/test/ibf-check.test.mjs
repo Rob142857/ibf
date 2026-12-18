@@ -139,3 +139,23 @@ test("D1/D16/D2: ibf/0.3 is accepted, an unknown ibf/9 is UNKNOWN VERSION exit 4
     try { const r = cli([d, "--schemas", SCHEMAS]); if (code) { assert.equal(r.status, code); assert.match(r.stdout, /RESULT: UNKNOWN VERSION/); } else assert.doesNotMatch(r.stdout, /FAIL K2/); } finally { rmSync(d, { recursive: true, force: true }); }
   }
 });
+
+test("D6/D8/D9/D17 schemas: release/2 has the ED1 fields, changes has no removed, /2 ids follow I-f, times are strict", opts, async () => {
+  const { loadSchemas } = await import("../ibf-check.mjs");
+  const S = loadSchemas(SCHEMAS), h = "a".repeat(96);
+  const rel = { format: "ibf-release/2", publisher: "p", collection: "ani-1913", release: "r1", edition_id: "ani-1913.r1", release_number: 1, count: 1, public_count: 1, release_root: h, manifest_hash: h, prev_release_root: "", history_hash: h, changes_hash: "", key_id: h, recovery_key_hash: "", profile: "text-book/1", sig_alg: "ML-DSA-87", text_basis: "as-printed", embeddings_manifest_hash: "", media_ruleset: "ibf-media/1", unicode_version: "16.0", signed_at: "2026-12-18T01:02:03Z", rights_claim: { claimant: "x", basis: "y", asserted_at: "2026-12-18T01:02:03Z" } };
+  assert.deepEqual(validate(S["seal-release-2"], rel), []);
+  for (const k of ["recovery_key_hash", "media_ruleset", "unicode_version", "signed_at"]) { const r = { ...rel }; delete r[k]; assert.ok(validate(S["seal-release-2"], r).length, k + " must be required"); }
+  assert.ok(validate(S["seal-release-2"], { ...rel, signed_at: "2026-12-18T01:02:03.5Z" }).length, "fraction refused");
+  assert.ok(validate(S["seal-release-2"], { ...rel, signed_at: "2026-12-18T01:02:60Z" }).length, "leap second refused");
+  assert.ok(validate(S["seal-release-2"], { ...rel, unicode_version: "15.0" }).length);
+  const ch = { format: "ibf-changes/1", edition_id: "ani-1913.r2", from_edition_id: "ani-1913.r1", from_release_root: h, change_class: "significant", reseal_of: "", added: [], withdrawn: [], changed: [] };
+  assert.deepEqual(validate(S["ibf-changes"], ch), []);
+  assert.ok(validate(S["ibf-changes"], { ...ch, removed: [] }).length, "removed refused");
+  assert.ok(validate(S["ibf-changes"], { ...ch, change_class: "big" }).length);
+  const ok = ["ani-1913/~layer/cor-a-m0001", "ani-1913/~aidx/p0016", "ani-1913/~blob/a/b/c/d", "ani-1913/0016"];
+  const bad = ["ani-1913/~layer/cor:a", "ani-1913/~layer/a/", "ani-1913/~layer/a/../b", "ani-1913/~layer/a/b/c/d/e", "ani-1913/~layer/con", "ani-1913/~layer/a/nul", "ani-1913/~layer/" + "a".repeat(97), "ani-1913/~layer/-a", "ani-1913/~layer/a--b"];
+  const idch = (id) => validate(S["ibf-changes"], { ...ch, added: [id] });
+  for (const id of ok) assert.deepEqual(idch(id), [], id);
+  for (const id of bad) assert.ok(idch(id).length, "should refuse " + id);
+});
