@@ -11,4 +11,4 @@ export const checkPackage = (files, schemas = SCHEMAS) => _cf(_mf(files), schema
 export const BUNDLED_SCHEMAS = SCHEMAS;
 export { parseCitation, citationCheck } from "./lib/citation.mjs";
 export { verifySeal, sha3Hex } from "./seal.mjs";
-export const VERSION = "0.2.1-dev";
+export { checkStrip } from "./strip.mjs";export const VERSION = "0.2.1-dev";
