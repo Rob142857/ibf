@@ -6,7 +6,7 @@
 //   prev_release_root (from the history), signer_fingerprint, book: { profile, text_basis }, public_count (public manifest entries),
 //   prev_recovery_key_hash? (release N-1's), key: { valid_from, successor_valid_from?, revoked_at? }, anchor?: { status, time? }
 // KY4: a key that has been revoked proves only a release anchored (status "verified") BEFORE revoked_at; otherwise trust.proven is false with a reason.
-// Anchor schemes are not verified here (OPEN in the spec): the caller says what it checked; no anchor means "none".
+// Anchor schemes are not verified here (OPEN in the spec): the caller says what it checked. No anchor at all is a FAIL (GV2/ED6).
 import { sha3Hex } from "./lib/crypto.mjs";
 
 const jcsStr = (o) => Array.isArray(o) ? "[" + o.map(jcsStr).join(",") + "]" : o && typeof o === "object" ? "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + jcsStr(o[k])).join(",") + "}" : JSON.stringify(o);
@@ -28,6 +28,8 @@ export function checkRelease(p, ctx) {
   for (const k of KEYS) if (!(k in p)) bad(`${k}: missing (every field is always present, ED1)`);
   if (errors.length) return { ok: false, errors, trust: { proven: false, reason: "payload shape" }, anchored };
   if (p.format !== "ibf-release/2") bad("format must be ibf-release/2");
+  // GV2 (decided 18 Dec) and ED6: every /2 release needs a time anchor; without one it is not a valid /2 release
+  if (!ctx.anchor) bad("GV2/ED6: a /2 release has no anchor; an anchor is required for every /2 release");
   for (const k of ["publisher", "release", "media_ruleset"]) if (typeof p[k] !== "string" || !p[k]) bad(`${k}: must be a non-empty string`);
   if (p.collection !== ctx.collection) bad("collection does not match the package");
   if (!isInt(p.release_number, 1, 9999)) bad("release_number must be an integer from 1 to 9999");
