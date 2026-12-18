@@ -5,7 +5,7 @@
 // ctx: { collection, release_number, release_root, prev_release_root, history_hash (from the signed payload), trusted? (an older history the reader holds) }
 // The two prev_* hashes are only checked for shape (96 hex or ""): their formula and tag are OPEN in the spec (ED7), so they are not recomputed.
 // Written to the ED7 text of rev 2 (every entry has every field; the last release_digest is ""). The schema ibf-history.schema.json still describes
-// the older shape and is NOT used here (D7 waits for Maia).
+// the older shape and is NOT used here (D7 is decided by the sealer owner).
 import { sha3Hex } from "./lib/crypto.mjs";
 
 const jcsStr = (o) => Array.isArray(o) ? "[" + o.map(jcsStr).join(",") + "]" : o && typeof o === "object" ? "{" + Object.keys(o).sort().map((k) => JSON.stringify(k) + ":" + jcsStr(o[k])).join(",") + "}" : JSON.stringify(o);
