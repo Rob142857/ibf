@@ -1,6 +1,6 @@
 // K18: the release payload (spec rev 2: ED1 to ED5c, ED6, KY2 to KY4). Runtime-neutral. It does not verify the signature (verifySeal / the proof layer do).
 //   releaseDigest(payload) -> 96 hex: H("IBF_RELEASE_v2" || JCS(payload))
-//   checkRelease(payload, ctx) -> { ok, errors, trust: { proven, reason }, anchored }
+//   checkRelease(payload, ctx) -> { ok, errors, trust: { proven, reason }, anchored, warnings }
 // ctx (everything the caller has already worked out from the package):
 //   collection, release_root, manifest_hash, history_hash, changes_hash-expected ("" in release 1),
 //   prev_release_root (from the history), signer_fingerprint, book: { profile, text_basis }, public_count (public manifest entries),
@@ -20,8 +20,9 @@ const isInt = (v, lo, hi) => Number.isSafeInteger(v) && v >= lo && v <= hi;
 
 export function checkRelease(p, ctx) {
   const errors = [], bad = (m) => errors.push(m);
-  const trust = { proven: true, reason: "" };
+  const trust = { proven: true, reason: "" }, warnings = [];
   const anchored = ctx.anchor?.status || "none";
+  if (ctx.anchor) warnings.push(`WARN anchor: status "${anchored}" is as given by the caller; anchor not verified by this checker (ED6)`);
   if (!isObj(p)) return { ok: false, errors: ["the release payload is not an object"], trust: { proven: false, reason: "no payload" }, anchored };
   for (const k of Object.keys(p)) if (!KEYS.includes(k)) bad(`${k}: field is not in the release payload (ED1)`);
   for (const k of KEYS) if (!(k in p)) bad(`${k}: missing (every field is always present, ED1)`);
@@ -64,9 +65,11 @@ export function checkRelease(p, ctx) {
     if (k.revoked_at && p.signed_at >= k.revoked_at) bad("KY3: signed_at is at or after the key's revoked_at; the release is refused");
     // KY4: a revoked key proves a release only when an anchor verified earlier than revoked_at exists
     if (k.revoked_at) {
+      const now = ctx.now || new Date().toISOString().slice(0, 19) + "Z";
+      if (k.revoked_at > now) warnings.push("WARN KY4: revoked_at is in the future; a revocation is recorded when it happens, so this history is bad");
       const a = ctx.anchor;
       if (!(a && a.status === "verified" && a.time && a.time < k.revoked_at)) { trust.proven = false; trust.reason = "KY4: the signing key was revoked and there is no verified anchor earlier than the revocation"; }
     }
   }
-  return { ok: errors.length === 0, errors, trust, anchored };
+  return { ok: errors.length === 0, errors, trust, anchored, warnings };
 }

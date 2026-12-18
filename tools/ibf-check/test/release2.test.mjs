@@ -10,7 +10,7 @@ const errs = (p, c) => checkRelease(p, ctx(c)).errors.join(" | ");
 
 test("K18: a correct payload passes, and the digest is stable", () => {
   const r = checkRelease(pay(), ctx());
-  assert.deepEqual(r, { ok: true, errors: [], trust: { proven: true, reason: "" }, anchored: "none" });
+  assert.deepEqual(r, { ok: true, errors: [], trust: { proven: true, reason: "" }, anchored: "none", warnings: [] });
   assert.match(releaseDigest(pay()), /^[0-9a-f]{96}$/);
   assert.notEqual(releaseDigest(pay()), releaseDigest(pay({ count: 11 })));
 });
@@ -63,4 +63,8 @@ test("K18: KY4 revoked key, anchor status (ED6)", () => {
   const late = checkRelease(pay(), ctx({ key, anchor: { status: "verified", time: "2026-12-21T00:00:00Z" } }));
   assert.equal(late.trust.proven, false);
   assert.equal(checkRelease(pay(), ctx({ key, anchor: { status: "present-not-checked" } })).trust.proven, false);
+  assert.match(v.warnings.join(), /anchor not verified by this checker/);
+  const fut = checkRelease(pay(), ctx({ key, now: "2026-12-19T00:00:00Z" }));
+  assert.match(fut.warnings.join(), /revoked_at is in the future/); assert.equal(fut.trust.proven, false);
+  assert.doesNotMatch(checkRelease(pay(), ctx({ key, now: "2026-12-21T00:00:00Z" })).warnings.join(), /future/);
 });
