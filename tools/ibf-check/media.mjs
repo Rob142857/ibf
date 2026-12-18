@@ -145,7 +145,7 @@ function table(sep) {
       }
       if (cols < 0) cols = cells.length; else if (cells.length !== cols) return fail(`row ${r + 1}: ${cells.length} columns, expected ${cols}`);
       if (cols > MAX_COLS) return fail("too many columns");
-      for (const c of cells) if (/^\s*[=+\-@]/.test(c) && !/^\s*-?[0-9]+(\.[0-9]+)?\s*$/.test(c)) return fail(`row ${r + 1}: cell starts with a formula character (= + - @)`);
+      for (const c of cells) { if (/^\s*[=+\-@]/.test(c) && !/^\s*[+-]?(0|[1-9][0-9]*)(\.[0-9]+)?\s*$/.test(c)) return fail(`row ${r + 1}: cell starts with a formula character (= + - @)`); if (/^\s*</.test(c)) return fail(`row ${r + 1}: cell begins with < (AT4)`); }
     }
     return rows.length ? good : fail("empty table");
   };

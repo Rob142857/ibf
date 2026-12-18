@@ -17,4 +17,5 @@ export { checkForm, checkIdWidths, checkCH1, idError, unicodeNote } from "./form
 export { checkRanges } from "./ranges2.mjs";
 export { checkChanges, changesHash } from "./changes2.mjs";
 export { checkHistory, historyHash, isExtension } from "./history2.mjs";
-export { checkRelease, releaseDigest } from "./release2.mjs";export const VERSION = "0.2.1-dev";
+export { checkRelease, releaseDigest } from "./release2.mjs";
+export { checkBlobs, EXT } from "./blobs2.mjs";export const VERSION = "0.2.1-dev";
