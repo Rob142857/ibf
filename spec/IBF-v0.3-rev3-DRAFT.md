@@ -463,7 +463,7 @@ Field rules:
   - It holds a proof that `release_digest` existed at a time.
   - A checker reports `anchored: verified | present-not-checked | none`.
   - GV2: an anchor is required for every /2 release. A checker reports a missing anchor as a FAIL of the release rule in K18 for /2 seals (the checker owner to implement; today it echoes the status).
-  - Decided 19 Dec (Rob): `ots` (OpenTimestamps) is supported first, and RME posts the stamps. `rfc3161` and `log` are listed but not checked.
+  - Decided 19 Dec (Rob): `ots` (OpenTimestamps) is supported first, and RME posts the stamps. `rfc3161` and `log` are listed but not checked. Sealer (19 Dec): it takes `seal/anchor/<edition_id>.ots` by an import flag; a /2 release with no `.ots` FAILs; an `.ots` not yet in a Bitcoin block is PENDING.
 
 ### 4.2 Keys and time (rules KY)
 - **KY1.** `seal/publisher-key.json`, rotation, revocation records, fingerprints and trust (trusted history, key pin) are as SEALING section 9.
@@ -566,7 +566,7 @@ Field rules:
    - Exports for different audiences need different ISBNs.
 6. A translation offered as its own product takes a new ISBN.
 7. Redaction and the ISBN (decided 19 Dec, Rob): a legal redaction makes a NEW edition with a NEW ISBN. The redacted text is never offered under the old ISBN again.
-   - The old edition keeps its record and stays resolvable (ED10), but its edition record is re-signed to show that it was withdrawn and which edition replaces it. (proposed field names, owner to confirm: `withdrawn: true`, `withdrawn_at`, `withdrawn_reason_code`, `superseded_by` = the new edition id.)
+   - The old edition keeps its record and stays resolvable (ED10), but its edition record is re-signed to show that it was withdrawn and which edition replaces it. (field names confirmed by the sealer owner 19 Dec: `withdrawn: true`, `withdrawn_at`, `withdrawn_reason_code`, `superseded_by` = the new edition id.)
    - A reader that shows the old ISBN MUST also show the withdrawal and the replacing edition.
    - A checker emits WARN when it opens a withdrawn edition.
    - ISBN-RECONCILED section 3 still lists the agency texts not yet read.
@@ -970,7 +970,7 @@ Every checker prints one overall result. The first matching row wins.
 8. **Governance (findings 9, 11, 26).** Every GV rule awaits the owner. This includes the anchor scheme, the deposit body, the spec licence, the patent text and the security contact.
 9. **ISBN.**
    - The agency texts in ISBN-RECONCILED section 3 are unread.
-   - (Settled 19 Dec: a redacted edition does not keep its ISBN. Field names for the withdrawal notice still to confirm.)
+   - (Settled 19 Dec: a redacted edition does not keep its ISBN. Field names confirmed.)
    - Whether IBF is a distinct product form.
    - Whether an ISBN may be added after sealing.
    - The DOI and ISBN position.
