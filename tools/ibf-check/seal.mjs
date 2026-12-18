@@ -11,6 +11,7 @@
 //   opts.now         ISO "YYYY-MM-DDTHH:MM:SSZ" (or a Date). Used only for NOTES (a release asserted in the future, a key revoked since).
 //   opts.pin         a key fingerprint; with a trusted history it must be in it, without one it must be the signing key.
 //   opts.noMedia     image files are not in the package: image hashes come from the piece records, unchecked (result is then PARTIAL).
+//   opts.expect      { collection, release, release_digest }: what the caller asked for. Any given field that differs is a FAIL (stops rollback and swaps).
 //   opts.caps        { maxFiles, maxFileBytes, maxTotalBytes, maxLeaves, maxKeys } (defaults below).
 //
 // PASS means: every piece rebuilds to the sealed hash, the Merkle v2 root and release digest recompute, the ML-DSA-87 signature
@@ -62,7 +63,7 @@ function isbn13Ok(s) {
 }
 
 // ---- canonical bytes (sealer/src/canon.rs): text rule B2, JCS subset, tagged hashes
-const B2 = /[\u0000-\u001f\u007f-\u009f​‎‏‪-‮⁠-⁤⁦-⁩﻿\u{e0000}-\u{e007f}]/u;
+const B2 = /[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/u;
 function checkText(s) {
   if (s !== s.normalize("NFC")) throw new Error("text is not Unicode NFC (refused, never normalised)");
   const m = B2.exec(s);
@@ -366,6 +367,7 @@ function loadSeal(F) {
 
 function ruleS1(F, l, opts, caps, sink) {
   const pub = l.manifest.public;
+  if (opts.noMedia) for (const k of F.keys()) if (k.startsWith("media/")) throw fail("S1", "-", "image files are declared absent (noMedia) but the package carries " + k);
   let prev = null;
   const lw = new Set(), pw = new Set();
   for (const e of pub) {
@@ -502,8 +504,9 @@ function ruleS5(F, l, sink) {
 
 /** The whole check. Never throws: any surprise is a FAIL with the reason. */
 export function verifySeal(files, publisherKeyJson = null, opts = {}) {
-  const caps = { ...CAPS, ...(opts.caps || {}) };
-  const o = { pin: opts.pin || "", noMedia: Boolean(opts.noMedia), now: opts.now instanceof Date ? opts.now.toISOString().replace(/\.\d+Z$/, "Z") : (typeof opts.now === "string" ? opts.now : "") };
+  if (!opts || typeof opts !== "object") opts = {};
+  const caps = { ...CAPS }; for (const k of Object.keys(CAPS)) { const v = opts.caps?.[k]; if (Number.isFinite(v) && v > 0) caps[k] = v; } // only finite positive numbers override a cap
+  const o = { pin: opts.pin || "", noMedia: Boolean(opts.noMedia), now: opts.now instanceof Date && Number.isFinite(opts.now.getTime()) ? opts.now.toISOString().replace(/\.\d+Z$/, "Z") : (typeof opts.now === "string" ? opts.now : "") };
   const rules = [];
   const sink = { notes: [], trusted: false };
   const partial = [];
@@ -533,7 +536,7 @@ export function verifySeal(files, publisherKeyJson = null, opts = {}) {
     let fmt;
     try { fmt = strictParse(b, { maxBytes: caps.maxFileBytes }).format; } catch { continue; }
     const m = typeof fmt === "string" ? re.exec(fmt) : null;
-    if (m && m[1] !== "1") { rec("S0", "fail", `${path} is format ${fmt}: this checker verifies v0.2 seals (format /1) only`); notRun(["S1", "S2", "S3", "S4", "S5", "S6"], "unknown version"); return done("UNKNOWN_VERSION"); }
+    if (m && /^([2-9]|[1-9][0-9]+)$/.test(m[1])) { rec("S0", "fail", `${path} is format ${fmt}: this checker verifies v0.2 seals (format /1) only`); notRun(["S1", "S2", "S3", "S4", "S5", "S6"], "unknown version"); return done("UNKNOWN_VERSION"); }
   }
   let l = null;
   if (!step("S0", () => {
@@ -559,6 +562,12 @@ export function verifySeal(files, publisherKeyJson = null, opts = {}) {
     else rec("S5", "skip", "no edition record for this release");
   }
   rec("S6", "skip", "no granted-reader salts given");
+  { const ex = opts.expect; // the caller says which book it asked for: a genuine older release or another book must not pass as the asked-for one
+    if (ex && typeof ex === "object") {
+      const bad = [["collection", sink.collection], ["release", sink.releaseTag], ["release_digest", sink.digest]].filter(([k, v]) => ex[k] !== undefined && ex[k] !== v);
+      if (bad.length) rec("EXPECT", "fail", "this package is not the one asked for: " + bad.map(([k, v]) => `${k} is ${JSON.stringify(v)}, expected ${JSON.stringify(ex[k])}`).join("; "));
+      else rec("EXPECT", "pass", "collection, release and digest are the ones asked for");
+    } }
   if (rules.some((r) => r.status === "fail" || r.status === "not-run")) return done("FAIL");
   if (!sink.trusted) { partial.push("the signer was not confirmed by a pin or a trusted key history (NOT PROVEN)"); return done("PARTIAL"); }
   return done(partial.length ? "PARTIAL" : "PASS");

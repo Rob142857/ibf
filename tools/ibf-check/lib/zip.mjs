@@ -10,6 +10,7 @@ export function readZip(u8, { maxZip = 5 * 1048576, maxTotal = 20 * 1048576, max
   let e = -1; for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new ZipError("not a zip (no end record)");
   const n = dv.getUint16(e + 10, true), cdOff = dv.getUint32(e + 16, true);
+  if (dv.getUint16(e + 8, true) !== n) throw new ZipError("entry counts in the end record disagree");
   if (n > maxFiles) throw new ZipError(`more than ${maxFiles} entries`);
   let p = cdOff, total = 0; const names = new Set(), lower = new Set(), want = [];
   for (let k = 0; k < n; k++) {

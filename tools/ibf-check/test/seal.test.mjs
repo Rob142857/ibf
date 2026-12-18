@@ -245,3 +245,21 @@ test("review findings: BOM, float in an integer field, FEFF line, null endorseme
   const arr = []; arr[16] = img.leaves["0016"];
   assert.equal(run((m) => m.set("images.json", te.encode(JSON.stringify({ ...img, leaves: arr })))).result, "FAIL", "images.leaves is an array");
 });
+
+// ---- fixes from the independent Fable review of 18 Dec
+test("review fixes: expect, noMedia with media, caps, bad opts, odd version numbers", { skip }, () => {
+  const F = loadDir(SAMPLE), key = JSON.parse(td.decode(F.get("seal/publisher-key.json")));
+  const good = verifySeal(F, key);
+  assert.equal(good.result, "PASS");
+  const i = good.info;
+  assert.equal(verifySeal(F, key, { expect: { collection: i.collection, release: i.release, release_digest: i.release_digest } }).result, "PASS");
+  assert.equal(verifySeal(F, key, { expect: { release: "draft/not-this-one" } }).result, "FAIL"); // rollback / swap
+  assert.equal(verifySeal(F, key, { expect: { collection: "another-book" } }).result, "FAIL");
+  assert.equal(verifySeal(F, key, { expect: { release_digest: "0".repeat(96) } }).result, "FAIL");
+  assert.equal(verifySeal(F, key, { noMedia: true }).result, "FAIL"); // media files are there but declared absent
+  assert.equal(verifySeal(F, key, { caps: { maxFiles: undefined } }).result, "PASS"); // undefined does not switch a cap off
+  assert.equal(verifySeal(F, key, { caps: { maxFiles: NaN } }).result, "PASS");
+  assert.equal(verifySeal(F, key, null).result, "PASS"); // bad opts never throw
+  assert.equal(verifySeal(F, key, { now: new Date(NaN) }).result, "PASS");
+  for (const v of ["01", "0", "007"]) { const u = clone(F); edit(u, "seal/release.json", (o) => { o.format = "ibf-release/" + v; }); assert.equal(verifySeal(u, key).result, "FAIL", v); }
+});

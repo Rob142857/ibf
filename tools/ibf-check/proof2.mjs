@@ -89,6 +89,7 @@ export function checkProof2(p, ctx) {
     if (boundRoot(n, plain) !== ctx.releaseRoot) return fail("root does not match the signed release root");
     if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
     const sel = p.selector;
+    if (sel?.prefix !== undefined && sel?.range !== undefined) return fail("selector has both a prefix and a range");
     const LEAF = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[0-9]{4,6}$/;
     const under = (pre, id) => id === pre || id.startsWith(pre + "/");
     if (sel?.prefix !== undefined) {
@@ -164,7 +165,9 @@ export function checkBundle(b, pin, trusted = null, expect = null) {
     }
     if (typeof b.release_sig !== "string" || !/^[0-9a-f]{9254}\n?$/.test(b.release_sig)) return fail("release_sig is not 9254 lowercase hex");
     const digest = sha3(cat(utf8("IBF_RELEASE_v1"), utf8(jcsStr(rel))));
-    const asserted = rel.rights_claim?.asserted_at; const digestHex = toHexStr(digest);
+    const asserted = rel.rights_claim?.asserted_at;
+    if (typeof asserted !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/.test(asserted)) return fail("release has no valid rights_claim.asserted_at (YYYY-MM-DDTHH:MM:SSZ)");
+    const digestHex = toHexStr(digest);
     const signer = eff.keys.find((k) => mlVerify(k, "ibf-release-v1", digest, b.release_sig.trim()));
     if (!signer) return fail("signature does not verify under any key in the history");
     if (signer.revocation && asserted >= signer.revocation.revoked_at) return fail("signing key was revoked at or before asserted_at");
@@ -212,6 +215,7 @@ export function checkProof1(p, ctx) {
     const n = p.leaf_count, i = p.leaf_index;
     const leaf = p.piece ? pieceHash(p.piece) : undefined;
     if (p.release_root !== undefined && p.release_root !== ctx.releaseRoot) return fail("proof's own release_root differs from the verified one");
+    if (ctx.expect?.prefix !== undefined || ctx.expect?.range !== undefined) return fail("the citation names a page or a range; a proof of one piece does not cover it");
     if (ctx.expect?.piece !== undefined && p.piece_id !== ctx.expect.piece) return fail("the proof is for another piece than the cited one");
     if (p.h !== leaf || p.piece_id !== p.piece?.id) return fail("h or piece_id does not match the piece");
     { const e = pieceShapeError(p.piece); if (e) return fail(e); }

@@ -30,6 +30,7 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .verdict .big { display:block; font:800 1.6rem/1.2 var(--sans); letter-spacing:.01em; }
 .verdict.ok { background:var(--okbg); border-color:var(--ok); color:var(--ok); }
 .verdict.warn { background:var(--warnbg); border-color:var(--warn); color:var(--warn); }
+.verdict.info { background:var(--card); border-color:var(--edge); color:var(--fg); }
 .verdict.bad { background:var(--badbg); border-color:var(--bad); color:var(--bad); }
 .verdict p { color:var(--fg); margin:.4rem 0 0; }
 dl.facts { display:grid; grid-template-columns: max-content 1fr; gap:.25rem .9rem; margin:.9rem 0 0; font:.92rem var(--sans); }
