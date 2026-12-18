@@ -713,11 +713,11 @@ A blob is a file that is not a page image or a line. The index `attachments.json
   - Vorbis.
 - Refused always: `image/svg+xml`, `text/html`, `application/javascript`, archives, office formats, `application/octet-stream`.
 - New types come only through GV6.
-- OPEN: the extension table "in the schema" was not supplied.
+- File extension per media type (from the checker, `blobs2.mjs`; not yet reviewed by the spec owner): JSON `.json`, CSV `.csv`, TSV `.tsv`, PNG `.png`, WebP `.webp`, JPEG `.jpg`, WAV `.wav`, FLAC `.flac`, Ogg Opus `.ogg`, WebM `.webm`, MP4 `.mp4`. A blob file is `attachments/<local>.<ext>` and the extension MUST match its media type.
 
 - **AT4 Text types.**
   - UTF-8 only, NFC, CH1-clean. LF is allowed and CR is refused. TAB is allowed only as the TSV separator.
-  - CSV follows RFC 4180.
+  - CSV follows RFC 4180 with these changes: rows end in LF (not CRLF), and a quoted cell may not hold a newline.
   - After unquoting and trimming, no cell may begin with `=`, `+`, `-` or `@` unless the whole cell is a number.
   - No file or cell may begin with `<`.
   - JSON parses strictly: no duplicate keys, and depth as LM4.
@@ -952,7 +952,6 @@ Every checker prints one overall result. The first matching row wins.
    - `ibf-manifest/2`.
    - Entity (including where `lang` and `dir` sit).
    - Per-kind layer `value`.
-   - The media extension table.
    - `aidx` fields.
    - `file` local derivation.
    - `audience` values.
