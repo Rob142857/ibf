@@ -41,7 +41,7 @@ Merkle v2 is unchanged. Typed tree leaves (a "Merkle v3") are not used; the atta
 GV1, GV2, GV5 and the patent scope in GV8 were decided by the owner on 18 Dec 2026 (button answers; recorded in RME's decisions log). They are marked **decided**. Every other GV rule is **proposed, awaiting owner decision**. Nothing here is in force until the standard is published.
 
 - **GV1 Controller (decided 18 Dec).** The change controller of this specification is RME at first. Control is written to move to a foundation or other neutral body. A succession rule names who takes over if the controller ceases. Normative text names roles and bodies, never persons.
-- **GV2 Anchor (decided 18 Dec).** A time anchor (ED6) is required for every /2 release from the start. A release without one is not a valid /2 release. Decided 19 Dec (Rob): the first supported scheme is OpenTimestamps (`ots`), posted by RME. Other schemes stay listed but a checker does not verify them; it echoes their status with a WARN.
+- **GV2 Anchor (decided 18 Dec).** A time anchor (ED6) is required for every /2 release from the start. A release without one is not a valid /2 release. Decided 19 Dec (owner): the first supported scheme is OpenTimestamps (`ots`), posted by RME. Other schemes stay listed but a checker does not verify them; it echoes their status with a WARN.
 - **GV3 Signed time (proposed, awaiting owner decision).** The release payload and the edition record carry a signed `signed_at`. Key validity uses `signed_at` and never `rights_claim.asserted_at` (KY2).
 - **GV4 Redaction log (proposed, awaiting owner decision).** Redactions are recorded in a signed, append-only log (RX rules).
 - **GV5 Deposit receipt (decided 18 Dec).**
@@ -58,7 +58,7 @@ GV1, GV2, GV5 and the patent scope in GV8 were decided by the owner on 18 Dec 20
   - On a migration the publisher countersigns each old release root under the new algorithm. The old seals stay checkable under their own version.
 - **GV8 Policy items (proposed, awaiting owner decision).** The following are owner choices.
   - Versioning and stability policy; errata process; spec licence; security contact.
-  - Patent promise (decided 18 Dec): royalty-free for the container, the hashing and the seal rules only. Codecs carry their own licences and are excluded. WebM with VP9 and Opus is the main media route. Decided 19 Dec (Rob): get a quote only for a legal opinion; no spend yet. OPEN: the exact legal text until a lawyer has read it.
+  - Patent promise (decided 18 Dec): royalty-free for the container, the hashing and the seal rules only. Codecs carry their own licences and are excluded. WebM with VP9 and Opus is the main media route. Decided 19 Dec (owner): get a quote only for a legal opinion; no spend yet. OPEN: the exact legal text until a lawyer has read it.
   - OPEN: the text of each item above. The owner's decision is missing.
 
 ### 0.4 Threat model
@@ -463,7 +463,7 @@ Field rules:
   - It holds a proof that `release_digest` existed at a time.
   - A checker reports `anchored: verified | present-not-checked | none`.
   - GV2: an anchor is required for every /2 release. A checker reports a missing anchor as a FAIL of the release rule in K18 for /2 seals (the checker owner to implement; today it echoes the status).
-  - Decided 19 Dec (Rob): `ots` (OpenTimestamps) is supported first, and RME posts the stamps. `rfc3161` and `log` are listed but not checked. Sealer (19 Dec): it takes `seal/anchor/<edition_id>.ots` by an import flag; a /2 release with no `.ots` FAILs; an `.ots` not yet in a Bitcoin block is PENDING.
+  - Decided 19 Dec (owner): `ots` (OpenTimestamps) is supported first, and RME posts the stamps. `rfc3161` and `log` are listed but not checked. Sealer (19 Dec): it takes `seal/anchor/<edition_id>.ots` by an import flag; a /2 release with no `.ots` FAILs; an `.ots` not yet in a Bitcoin block is PENDING.
 
 ### 4.2 Keys and time (rules KY)
 - **KY1.** `seal/publisher-key.json`, rotation, revocation records, fingerprints and trust (trusted history, key pin) are as SEALING section 9.
@@ -529,7 +529,7 @@ Field rules:
   - The log is append-only. Each entry carries the hash of the previous entry.
   - It is signed with context `ibf-redaction-v1` by a key valid at `redacted_at` (KY2, KY3).
   - It is committed by the next history entry (ED7).
-  - (proposed by the sealer owner, not yet implemented) Log file `seal/redactions/<edition_id>.json`: `{"format":"ibf-redactions/1","collection","edition_id","entries":[{"seq","edition_id","id","h","redacted_at","reason_code","key_id","prev_entry_hash","sig"}]}`. `body` is the entry without `sig`; `entry_hash = H("IBF_REDACTION_v1" || JCS(body))`; `sig` is pure ML-DSA-87, ctx `ibf-redaction-v1`, M = the 48 bytes of `entry_hash`, 9254 lowercase hex. A log FAILS unless: `seq` runs 1..n; `prev_entry_hash` is `""` at 1, else the previous `entry_hash`; each entry's `edition_id` equals the file's; `{id, h}` is an entry of `public` in that edition's manifest and no `id` repeats; `redacted_at` never decreases; `key_id` is in the key history, the signature verifies, and KY2 and KY3 hold with `redacted_at` in place of `signed_at`. `reason_code` matches `^[a-z]+(-[a-z]+)*$`, at most 32 characters. OPEN (owner Rob): the allowed `reason_code` values and any bound on entries. The checker owner assigns a K id to this rule.
+  - (proposed by the sealer owner, not yet implemented) Log file `seal/redactions/<edition_id>.json`: `{"format":"ibf-redactions/1","collection","edition_id","entries":[{"seq","edition_id","id","h","redacted_at","reason_code","key_id","prev_entry_hash","sig"}]}`. `body` is the entry without `sig`; `entry_hash = H("IBF_REDACTION_v1" || JCS(body))`; `sig` is pure ML-DSA-87, ctx `ibf-redaction-v1`, M = the 48 bytes of `entry_hash`, 9254 lowercase hex. A log FAILS unless: `seq` runs 1..n; `prev_entry_hash` is `""` at 1, else the previous `entry_hash`; each entry's `edition_id` equals the file's; `{id, h}` is an entry of `public` in that edition's manifest and no `id` repeats; `redacted_at` never decreases; `key_id` is in the key history, the signature verifies, and KY2 and KY3 hold with `redacted_at` in place of `signed_at`. `reason_code` matches `^[a-z]+(-[a-z]+)*$`, at most 32 characters. OPEN (owner): the allowed `reason_code` values and any bound on entries. The checker owner assigns a K id to this rule.
 - **RX3 Cascade.** A redaction MUST also redact, whole, every public `file` piece, leaf image and blob whose bytes contain the redacted content. A checker cannot test this; it is the publisher's duty.
 - **RX4.** A checker treats a redacted piece as present-by-hash and reports PASS-REDACTED with `n of public_count`. A reader MUST show that status on the title screen. A resolver returns the redaction notice instead of the content.
 - **RX5.** Limits, stated plainly:
@@ -552,7 +552,7 @@ Field rules:
 - There is at most one record per (release, form, audience). A second is refused.
 - `product_sha3_384` and `product_bytes` are REQUIRED for every form other than `bundle`, and for `bundle` when `isbn` is set. Otherwise they are `""` and 0.
 - `deposit_receipt` is `""` until a receipt exists (GV5).
-- (proposed by the sealer owner, not yet implemented) For /2 the name is always `seal/editions/<edition_id>.<form>.<audience>.json`, with `.sig` (9254 lowercase hex and one newline) beside it; the short name `<edition_id>.json` is /1 only. Name regex: `^([a-z0-9]+(?:-[a-z0-9]+)*\.r[1-9][0-9]{0,3})\.(bundle|epub|pdf)\.([a-z0-9]+(?:-[a-z0-9]+)*)\.(json|sig)$`; groups 1 to 3 MUST equal the record's `edition_id`, `form` and `audience`. `audience` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 32 characters. OPEN (owner Rob): the allowed `audience` values.
+- (proposed by the sealer owner, not yet implemented) For /2 the name is always `seal/editions/<edition_id>.<form>.<audience>.json`, with `.sig` (9254 lowercase hex and one newline) beside it; the short name `<edition_id>.json` is /1 only. Name regex: `^([a-z0-9]+(?:-[a-z0-9]+)*\.r[1-9][0-9]{0,3})\.(bundle|epub|pdf)\.([a-z0-9]+(?:-[a-z0-9]+)*)\.(json|sig)$`; groups 1 to 3 MUST equal the record's `edition_id`, `form` and `audience`. `audience` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 32 characters. OPEN (owner): the allowed `audience` values.
 
 **ED14 ISBN.** The wording is from ISBN-RECONCILED.md only. No agency text is claimed as read.
 1. The publisher brings their own ISBN from their national agency. It is recorded as publisher-asserted in the edition record. Only the format is validated: 13 digits, prefix 978 or 979, and the check digit. This specification never issues, sells, holds or transfers an ISBN.
@@ -565,7 +565,7 @@ Field rules:
    - An EPUB or PDF of the same text is a different product and needs its own ISBN.
    - Exports for different audiences need different ISBNs.
 6. A translation offered as its own product takes a new ISBN.
-7. Redaction and the ISBN (decided 19 Dec, Rob): a legal redaction makes a NEW edition with a NEW ISBN. The redacted text is never offered under the old ISBN again.
+7. Redaction and the ISBN (decided 19 Dec, owner): a legal redaction makes a NEW edition with a NEW ISBN. The redacted text is never offered under the old ISBN again.
    - The old edition keeps its record and stays resolvable (ED10), but its edition record is re-signed to show that it was withdrawn and which edition replaces it. (field names confirmed by the sealer owner 19 Dec: `withdrawn: true`, `withdrawn_at`, `withdrawn_reason_code`, `superseded_by` = the new edition id.)
    - A reader that shows the old ISBN MUST also show the withdrawal and the replacing edition.
    - A checker emits WARN when it opens a withdrawn edition.
@@ -730,7 +730,7 @@ A blob is a file that is not a page image or a line. The index `attachments.json
   - No file or cell may begin with `<`.
   - JSON parses strictly: no duplicate keys, and depth as LM4.
   - A source table that is not NFC may be attached only with `role: data` and `text_exact: true`. A reader MUST NOT show its bytes inline; it shows `description`.
-  - A number in a JSON blob MUST be a plain integer: no fraction, no exponent, no `-0`, no leading zero, at most 16 digits, within plus or minus 2^53 - 1. A JSON blob holding any other number FAILS (checker: `strictjson.mjs`). OPEN: string-length limits inside JSON blobs are not set (owner Rob).
+  - A number in a JSON blob MUST be a plain integer: no fraction, no exponent, no `-0`, no leading zero, at most 16 digits, within plus or minus 2^53 - 1. A JSON blob holding any other number FAILS (checker: `strictjson.mjs`). OPEN: string-length limits inside JSON blobs are not set (owner).
 - **AT5 Never run.** A reader MUST NOT execute a blob, auto-play it, or render video inline without the person asking. It shows `description` and a download or a sandboxed viewer. A reader SHOULD treat image blobs the same way.
 - **AT6 Linking.** A blob is tied to text by `anchors` and by a layer record with `rkind: "attachment-link"` and `value: {"blob": "<local>"}`. Visibility follows v0.2 Y9.
 - **AT7.** A non-public blob is a commitment (PV-H2). Its file is not in a public export and MUST NOT be pinned.
