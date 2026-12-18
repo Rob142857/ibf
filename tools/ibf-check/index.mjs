@@ -12,4 +12,5 @@ export const BUNDLED_SCHEMAS = SCHEMAS;
 export { parseCitation, citationCheck } from "./lib/citation.mjs";
 export { verifySeal, sha3Hex } from "./seal.mjs";
 export { checkStrip } from "./strip.mjs";
-export { overall } from "./result.mjs";export const VERSION = "0.2.1-dev";
+export { overall } from "./result.mjs";
+export { checkForm, checkIdWidths, checkCH1, idError } from "./forms2.mjs";export const VERSION = "0.2.1-dev";
