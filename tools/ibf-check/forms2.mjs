@@ -112,9 +112,35 @@ const FORMS = {
     ["lang", T.lang], ["dir", T.dir], ["text_exact", T.b]] },
   aidx: { auxKind: "aidx", f: [["anchor", (v) => (T.S(v) || PIECE_ID(v))], ["records", (v) => (T.AS(v) || (v.every((x, i) => i === 0 || v[i - 1] < x) ? null : "must be in byte order, no repeats"))]] },
 };
-const NOT_YET = ["entity", "provenance"];
+const NOT_YET = ["entity"];
+const TIME = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$/;
+const realTime = (t) => isS(t) && TIME.test(t) && new Date(t).toISOString().slice(0, 19) + "Z" === t;
+const exactKeys = (o, keys) => isObj(o) && Object.keys(o).sort().join() === [...keys].sort().join();
+const STEP_KEYS = ["time", "action", "actor", "recipe", "input_hash", "output_hash", "note"];
+const ACTIONS = ["scan", "ocr", "typed", "proofread", "correct", "translate", "import", "check", "seal"];
+const h96e = (v) => (isS(v) && /^([0-9a-f]{96})?$/.test(v));
+const stepErr = (st, i) => {
+  if (!exactKeys(st, STEP_KEYS)) return `steps[${i}]: keys must be exactly ${STEP_KEYS.join(", ")}`;
+  if (!realTime(st.time)) return `steps[${i}].time: must be a real YYYY-MM-DDTHH:MM:SSZ`;
+  if (!ACTIONS.includes(st.action)) return `steps[${i}].action: must be one of ${ACTIONS.join(", ")}`;
+  const a = st.actor;
+  if (!exactKeys(a, ["kind", "name", "tool", "tool_version"]) || !["human", "machine", "ai"].includes(a.kind) || !isS(a.name) || !a.name || !isS(a.tool) || !isS(a.tool_version)) return `steps[${i}].actor: must be {kind human|machine|ai, name (non-empty), tool, tool_version}`;
+  if (!isS(st.recipe) || !isS(st.note) || !h96e(st.input_hash) || !h96e(st.output_hash)) return `steps[${i}]: recipe and note are strings; input_hash and output_hash are 96 hex or empty`;
+  return null;
+};
+FORMS.provenance = { auxKind: "prov", f: [["anchors", (v) => (Array.isArray(v) && v.length > 0 && v.every((x) => PIECE_ID(x) === null) ? null : "must be a non-empty list of piece ids")],
+  ["source", (v) => (exactKeys(v, ["ref", "page", "scan_sha256"]) && isS(v.ref) && v.ref && isS(v.page) && isS(v.scan_sha256) && /^([0-9a-f]{64})?$/.test(v.scan_sha256) ? null : "must be {ref (non-empty), page, scan_sha256 (64 hex or empty)}")],
+  ["steps", (v) => { if (!Array.isArray(v) || !v.length) return "must be a non-empty list"; for (let i = 0; i < v.length; i++) { const e = stepErr(v[i], i); if (e) return e; if (i && v[i].time < v[i - 1].time) return `steps[${i}]: steps must be in time order (PR1)`; } return null; }],
+  ["changes", (v) => (Array.isArray(v) && v.every((c) => exactKeys(c, ["anchor", "before_h", "after_h"]) && PIECE_ID(c.anchor) === null && h96e(c.before_h) && isS(c.after_h) && /^[0-9a-f]{96}$/.test(c.after_h)) ? null : "must be a list of {anchor, before_h (96 hex or empty), after_h (96 hex)}")],
+  ["how_sure", enumT(HOW_SURE)], ["visibility", T.vis]] };
 
-/** One sealed piece. opts: { collection, profile } (profile decides whether a leaf carries `image`). */
+/** The engine's Unicode version against the 16.0 the spec names (CH3). NFC is judged by the engine, so a mismatch is a WARN the caller should print. */
+export function unicodeNote(version = typeof process !== "undefined" && process.versions && process.versions.unicode) {
+  const v = version || "unknown";
+  return { engine: v, spec: "16.0", match: v === "16.0", message: v === "16.0" ? "" : `WARN Unicode: this checker's engine has Unicode ${v}; the spec names 16.0, so an NFC verdict on a rare character may differ (CH3)` };
+}
+
+/** One sealed piece. opts: { collection, profile } (profile decides whether a leaf carries `image`); optional { recipes: Set of recipe names, ids: Set of every piece id } switch on the PR1 recipe and K14 anchor checks. */
 export function checkForm(piece, opts = {}) {
   const errors = [];
   const bad = (m) => errors.push(m);
@@ -154,6 +180,18 @@ export function checkForm(piece, opts = {}) {
       if (!(isS(im.sha3_384) && HEX(96).test(im.sha3_384))) bad("image.sha3_384: must be 96 lowercase hex");
       if (!(Number.isSafeInteger(im.bytes) && im.bytes > 0)) bad("image.bytes: must be an integer above 0");
       if (!(isS(im.source_sha256) && /^([0-9a-f]{64})?$/.test(im.source_sha256))) bad("image.source_sha256: must be 64 lowercase hex or empty");
+    }
+  }
+  if (kind === "provenance") {   // PR1 recipes, K14 anchors: only when the caller hands in the package's recipe names and piece ids
+    if (Array.isArray(piece.steps)) for (const [i, st] of piece.steps.entries()) {
+      if (st && ["ocr", "translate", "correct"].includes(st.action) && st.actor && ["ai", "machine"].includes(st.actor.kind)) {
+        if (!st.recipe) bad(`steps[${i}].recipe: an ${st.action} step by ${st.actor.kind} must carry a recipe (PR1)`);
+        else if (opts.recipes && !opts.recipes.has(st.recipe)) bad(`steps[${i}].recipe: "${String(st.recipe).slice(0, 40)}" is not in recipes.log (PR1)`);
+      }
+    }
+    if (opts.ids) {
+      for (const a of Array.isArray(piece.anchors) ? piece.anchors : []) if (!opts.ids.has(a)) bad(`anchors: ${String(a).slice(0, 60)} is not a piece of this edition (K14)`);
+      for (const c of Array.isArray(piece.changes) ? piece.changes : []) if (c && !opts.ids.has(c.anchor)) bad(`changes: ${String(c.anchor).slice(0, 60)} is not a piece of this edition (K14)`);
     }
   }
   // CH1 on every string, CH5 rtl rule (the layer-record `value` is checked inside its own test)

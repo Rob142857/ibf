@@ -1,7 +1,7 @@
 // K13 part 1: the v0.3 sealed forms (spec rev 2, 1.1 to 1.6). Good pieces pass; each broken one fails for the stated reason.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkForm, checkIdWidths, checkCH1, idError } from "../forms2.mjs";
+import { checkForm, checkIdWidths, checkCH1, idError, unicodeNote } from "../forms2.mjs";
 
 const h = "ab".repeat(48), C = "ani-1913";
 const good = {
@@ -83,9 +83,8 @@ test("K13 forms: characters (CH1, CH2, CH5)", () => {
   assert.equal(checkForm(mut("line", (p) => { p.text = "\u0645\u062b\u0646\u0648\u064a"; p.dir = "rtl"; p.lang = "fa"; }), opts).ok, true);
 });
 
-test("K13 forms: entity and provenance are not silently passed; unknown kinds fail", () => {
+test("K13 forms: entity is not silently passed; unknown kinds fail", () => {
   assert.match(fails({ id: C + "/~entity/x", kind: "entity" }), /not implemented/);
-  assert.match(fails({ id: C + "/~prov/x", kind: "provenance" }), /not implemented/);
   assert.match(fails({ id: C + "/0016", kind: "mystery" }), /unknown kind/);
   assert.match(fails("str"), /not an object/);
 });
@@ -94,4 +93,45 @@ test("K13 widths (I-d)", () => {
   assert.equal(checkIdWidths([C + "/0016", C + "/0017", C + "/0016/t01", C + "/~blob/x"]).ok, true);
   assert.match(checkIdWidths([C + "/0016", C + "/00017"]).errors[0], /leaf numbers use mixed widths/);
   assert.match(checkIdWidths([C + "/0016/t01", C + "/0016/t002"]).errors[0], /line locals use mixed widths/);
+});
+
+const step = (o = {}) => ({ time: "2026-12-17T01:00:00Z", action: "scan", actor: { kind: "human", name: "operator", tool: "", tool_version: "" }, recipe: "", input_hash: "", output_hash: h, note: "", ...o });
+const prov = (o = {}) => ({ id: C + "/~prov/p0016", kind: "provenance", anchors: [C + "/0016"], source: { ref: "Budge 1913", page: "16", scan_sha256: "" }, steps: [step(), step({ time: "2026-12-17T02:00:00Z", action: "ocr", actor: { kind: "machine", name: "ocr", tool: "x", tool_version: "1" }, recipe: "ocr-v1" })], changes: [{ anchor: C + "/0016/t01", before_h: "", after_h: h }], how_sure: "plausible", visibility: "public", ...o });
+
+test("K13/K14 provenance form (section 3): good passes; shape, time order, recipes (PR1), anchors exist (K14), no status", () => {
+  assert.deepEqual(checkForm(prov(), opts), { ok: true, errors: [] });
+  assert.deepEqual(checkForm(prov({ changes: [] }), opts).ok, true, "empty changes allowed");
+  assert.match(fails(prov({ status: "ok" })), /status: no sealed form carries/);
+  assert.match(fails(prov({ steps: [] })), /steps/);
+  assert.match(fails(prov({ steps: [step({ time: "2026-12-17T01:00:00.5Z" })] })), /real YYYY-MM-DDTHH:MM:SSZ/);
+  assert.match(fails(prov({ steps: [step({ time: "2026-02-30T01:00:00Z" })] })), /real YYYY-MM-DDTHH:MM:SSZ/);
+  assert.match(fails(prov({ steps: [step({ time: "2026-12-18T01:00:00Z" }), step()] })), /time order/);
+  assert.match(fails(prov({ steps: [step({ action: "dream" })] })), /action/);
+  assert.match(fails(prov({ steps: [step({ actor: { kind: "robot", name: "x", tool: "", tool_version: "" } })] })), /actor/);
+  assert.match(fails(prov({ steps: [step({ note: undefined })] })), /keys must be exactly|recipe and note/);
+  assert.match(fails(prov({ source: { ref: "", page: "", scan_sha256: "" } })), /source/);
+  assert.match(fails(prov({ source: { ref: "x", page: "", scan_sha256: "abc" } })), /source/);
+  assert.match(fails(prov({ changes: [{ anchor: C + "/0016", before_h: "x", after_h: h }] })), /changes/);
+  // PR1: an ocr step by a machine needs a recipe, and with a recipe list it must be in it
+  const noRecipe = prov({ steps: [step({ action: "ocr", actor: { kind: "ai", name: "m", tool: "", tool_version: "" }, recipe: "" })] });
+  assert.match(fails(noRecipe), /must carry a recipe/);
+  assert.match(checkForm(prov(), { ...opts, recipes: new Set(["other"]) }).errors.join(), /not in recipes.log/);
+  assert.equal(checkForm(prov(), { ...opts, recipes: new Set(["ocr-v1"]) }).ok, true);
+  // K14: anchors and change anchors must exist when the id set is given
+  const ids = new Set([C + "/0016", C + "/0016/t01"]);
+  assert.equal(checkForm(prov(), { ...opts, ids }).ok, true);
+  assert.match(checkForm(prov({ anchors: [C + "/0099"] }), { ...opts, ids }).errors.join(), /anchors: .* is not a piece/);
+  assert.match(checkForm(prov({ changes: [{ anchor: C + "/0099", before_h: "", after_h: h }] }), { ...opts, ids }).errors.join(), /changes: .* is not a piece/);
+});
+
+test("CH2: Persian ZWNJ between Arabic-script letters passes in a line; a stray one fails", () => {
+  const fa = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645";
+  assert.equal(checkForm(mut("line", (p) => { p.text = fa; p.dir = "rtl"; p.lang = "fa"; }), opts).ok, true);
+  assert.match(fails(mut("line", (p) => { p.text = "a\u200cb"; })), /U\+200C/);
+});
+
+test("CH3: the engine Unicode version is reported against the spec's 16.0", () => {
+  assert.equal(unicodeNote("16.0").message, "");
+  assert.match(unicodeNote("17.0").message, /engine has Unicode 17\.0.*spec names 16\.0/);
+  assert.equal(unicodeNote("17.0").match, false);
 });

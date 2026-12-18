@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkFiles, validate, summary, report } from "./rules.mjs";
 import { overall } from "./result.mjs";
+import { unicodeNote } from "./forms2.mjs";
 export { validate, summary, report };
 
 const DEFAULT_SCHEMAS = fileURLToPath(new URL("../../spec/schemas", import.meta.url)); // the schemas that ship in this repo
@@ -74,6 +75,7 @@ if (process.argv[1] && process.argv[1].endsWith("ibf-check.mjs")) {
   console.log(a.includes("--json") ? JSON.stringify([...summary(results), ...(sig ? [{ rule: "K12", status: sig.status, message: sig.message }] : [])], null, 1) : report(results) + (sig ? "\n" + sig.message : ""));
   if (sig && sig.status !== "PASS") console.log("NOTE the book is NOT proven sealed until K12 says PASS: run `ibf-seal verify <package> --key-history <your pinned key file>`.");
   const o = overall(results, sig);   // spec 9.2: one overall result and its exit code
+  if (!a.includes("--json")) { let f = ""; try { f = readJson(join(dir, "book.json")).format; } catch {} const u = unicodeNote(); if (f === "ibf/0.3" && u.message) console.log(u.message); }
   if (!a.includes("--json")) console.log("RESULT: " + o.result + "\nrights: claimed by signer, not verified");
   process.exit(o.exit);
 }
