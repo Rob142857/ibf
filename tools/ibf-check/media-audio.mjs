@@ -1,4 +1,4 @@
-// Class A walkers: WAV (PCM/float), FLAC, Ogg (Opus or Vorbis, one stream). Allow-lists; every byte accounted for; no decode.
+// Class A walkers: WAV (PCM/float), FLAC, Ogg (Opus only in v0.3; Vorbis is refused, one stream). Allow-lists; every byte accounted for; no decode.
 // The honest limit: audio samples can carry hidden data (low bits, unused bits, codec padding). A pass says "structure checked", not "safe".
 const fail = (why) => ({ ok: false, why }), good = { ok: true, why: "" };
 const dv = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -77,7 +77,7 @@ function flacHeader(b, s, end) {
 
 export function flac(b) {
   if (latin1(b, 0, 4) !== "fLaC") return fail("not FLAC (an ID3 tag in front is refused)");
-  let i = 4, nb = 0, last = false, meta = 0, info = null;
+  let i = 4, nb = 0, last = false, meta = 0, info = null, nComments = 0;
   while (!last) {
     if (i + 4 > b.length) return fail("truncated FLAC metadata");
     const t = b[i] & 0x7f; last = (b[i] & 0x80) !== 0; const len = (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3];
@@ -91,6 +91,7 @@ export function flac(b) {
       if (info.sampleRate < 1 || info.sampleRate > 655350) return fail("FLAC sample rate out of range");
     } else if (t === 1) { if (b.subarray(i + 4, i + 4 + len).some((x) => x !== 0) || len > 65536) return fail("FLAC PADDING is not all zeros or too large"); }
     else if (t === 4) {
+      if (++nComments > 1) return fail("more than one FLAC VORBIS_COMMENT block (08b)");
       const e = vorbisComments(b.subarray(i + 4, i + 4 + len), false);
       if (e) return fail("FLAC comment block: " + e);
     } else return fail(`FLAC metadata block type ${t} not on the allow-list (pictures, cue sheets, seek tables and application data are refused)`);
@@ -181,6 +182,8 @@ export function ogg(b) {
     const e = vorbisComments(p1.subarray(8), false); if (e) return fail("OpusTags: " + e);
     rate = 48000;
   } else if (p0[0] === 1 && latin1(p0, 1, 7) === "vorbis") {
+    return fail("Ogg Vorbis is not allowed in v0.3: Opus only (AT3)");
+  } else if (false) {   // the Vorbis walker is kept for a later GV6 decision; unreachable
     if (p0.length !== 30 || u32le(p0, 7) !== 0) return fail("Vorbis identification header not allowed");
     if (p1[0] !== 3 || latin1(p1, 1, 7) !== "vorbis") return fail("second packet is not a Vorbis comment header");
     if (p1.length > 16384) return fail("comment header is over 16 KiB");

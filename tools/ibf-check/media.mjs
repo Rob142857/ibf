@@ -21,7 +21,7 @@ function foreign(b, own) {
 }
 
 // ---- Allow-lists, not deny-lists (Fable review C1, 17 Dec). Anything not named FAILS. ----
-const MAX_SIDE = 16384, MAX_PIXELS = 50e6;
+const MAX_SIDE = 16384, MAX_PIXELS = 50e6, MAX_DECODED = 268435456;   // LM6: per side, pixels, decoded bytes (read from headers)
 const PNG_OK = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND", "gAMA", "sRGB", "cHRM", "pHYs", "sBIT"]); // no tIME, eXIf, text, iCCP, APNG, CgBI/iDOT
 const PNG_DEPTHS = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
 const PNG_CH = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
@@ -42,6 +42,7 @@ function png(b) {
       w = u32be(d, 0); h = u32be(d, 4); depth = d[8]; ct = d[9];
       if (!w || !h || w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) return fail("PNG size is zero or over the cap (16384 per side, 50 megapixels)");
       if (!PNG_DEPTHS[ct]?.includes(depth)) return fail("PNG colour type / bit depth not valid");
+      if (h * Math.ceil((w * PNG_CH[ct] * depth) / 8) > MAX_DECODED) return fail("PNG decoded size is over 268,435,456 bytes (LM6)");
       if (d[10] !== 0 || d[11] !== 0) return fail("PNG compression/filter method not 0");
       if (d[12] !== 0) return fail("PNG interlace not allowed (Adam7 differs between viewers)");
     } else if (first) return fail("PNG does not start with IHDR");
@@ -81,7 +82,8 @@ function jpeg(b) {
     else if (m === 0xc0 || m === 0xc2) {
       if (sof) return fail("JPEG has two frames");
       sof = true; const hh = u16be(b, i + 3), ww = u16be(b, i + 5), nc = b[i + 7];
-      if (!hh || !ww || ww * hh > MAX_PIXELS || b[i + 2] !== 8 || nc < 1 || nc > 4) return fail("JPEG frame header not allowed (size cap 50 megapixels, 8-bit, 1 to 4 components)");
+      if (!hh || !ww || ww > MAX_SIDE || hh > MAX_SIDE || ww * hh > MAX_PIXELS || b[i + 2] !== 8 || nc < 1 || nc > 4) return fail("JPEG frame header not allowed (16384 per side, 50 megapixels, 8-bit, 1 to 4 components)");
+      if (ww * hh * nc > MAX_DECODED) return fail("JPEG decoded size is over 268,435,456 bytes (LM6)");
     } else if (m === 0xda) {
       if (!sof) return fail("JPEG scan before frame");
       if (++scans > 16) return fail("JPEG has more than 16 scans");
@@ -114,6 +116,7 @@ function webp(b) {
   }
   if (!dim) return fail("WebP has no image chunk");
   if (dim.w * dim.h > MAX_PIXELS || dim.w > MAX_SIDE || dim.h > MAX_SIDE) return fail("WebP over the pixel cap");
+  if (dim.w * dim.h * 4 > MAX_DECODED) return fail("WebP decoded size is over 268,435,456 bytes (LM6)");
   if (vp8x && (vp8x.w !== dim.w || vp8x.h !== dim.h)) return fail("WebP canvas size differs from the bitstream size");
   if (vp8x ? Boolean(vp8x.flags & 0x10) !== alph : alph) return fail("WebP alpha flag disagrees with the chunks present");
   return good;
@@ -168,8 +171,7 @@ export const supportedTypes = () => Object.keys(TYPES);
 // Letters follow the v0.3 draft: T text and images, A audio, V video, D document (PDF/A-1b/2b only), M model (glb, optional).
 export const CLASS_OF = {
   "image/png": "T", "image/jpeg": "T", "image/webp": "T", "text/csv": "T", "text/tab-separated-values": "T", "application/json": "T",
-  "audio/flac": "A", "audio/ogg": "A", "audio/wav": "A", "audio/mpeg": "A",
+  "audio/flac": "A", "audio/ogg": "A", "audio/wav": "A",
   "video/mp4": "V", "video/webm": "V",
-  "application/pdf": "D", "model/gltf-binary": "M",
-};
+};   // not in v0.3 (D27): audio/mpeg, application/pdf (class D is reserved: no checker may claim it), model/gltf-binary (class M is dropped)
 export const classesImplemented = () => [...new Set(supportedTypes().map((t) => CLASS_OF[t]))].sort();

@@ -11,6 +11,10 @@ const seg = (m, d) => Buffer.concat([Buffer.from([0xff, m, (d.length + 2) >> 8, 
 const jpg = (extra = []) => Buffer.concat([Buffer.from([0xff, 0xd8]), seg(0xe0, Buffer.from("JFIF\0\x01\x01\0\0\x01\0\x01\0\0")), seg(0xdb, Buffer.alloc(65, 1)), seg(0xc0, Buffer.from([8, 0, 1, 0, 1, 1, 1, 0x11, 0])), ...extra, seg(0xda, Buffer.from([1, 1, 0, 0, 63, 0])), Buffer.from([0x12, 0x34, 0xff, 0xd9])]);
 const webp = (chunks) => { const body = Buffer.concat([Buffer.from("WEBP"), ...chunks]); const h = Buffer.alloc(8); h.write("RIFF"); h.writeUInt32LE(body.length, 4); return Buffer.concat([h, body]); };
 const wc = (t, d) => { const h = Buffer.alloc(8); h.write(t); h.writeUInt32LE(d.length, 4); return Buffer.concat([h, d, d.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+// LM6 (D24): per-side and decoded-byte caps, and D27: no class claims for types that are not in v0.3
+test("png 16-bit RGBA 8000x5000 is over the decoded-bytes cap", () => { const h = Buffer.from([0, 0, 0x1f, 0x40, 0, 0, 0x13, 0x88, 16, 6, 0, 0, 0]); assert.match(checkMedia("image/png", Buffer.concat([SIG, chunk("IHDR", h), chunk("IEND")])).why, /decoded size/); });
+test("jpeg 20000 px wide is over the per-side cap", () => { const b = jpg(); const i = b.indexOf(Buffer.from([0xff, 0xc0])); b.writeUInt16BE(20000, i + 5); assert.match(checkMedia("image/jpeg", b).why, /16384 per side/); });
+test("CLASS_OF holds no mpeg, pdf or gltf", async () => { const { CLASS_OF } = await import("../media.mjs"); for (const t of ["audio/mpeg", "application/pdf", "model/gltf-binary"]) assert.equal(CLASS_OF[t], undefined, t); });
 // extra refusals from the Fable review of 17 Dec
 test("refuse png tIME", () => assert.equal(checkMedia("image/png", png([chunk("tIME", Buffer.alloc(7))])).ok, false));
 test("refuse png APNG", () => assert.equal(checkMedia("image/png", png([chunk("acTL", Buffer.alloc(8))])).ok, false));

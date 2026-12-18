@@ -33,4 +33,9 @@ no("opus default ffmpeg (no bitexact, has extra data)", "audio/ogg", raw("nb.opu
 no("opus with a flipped byte (page CRC)", "audio/ogg", flip(raw("s.opus"), 60), /CRC/);
 no("opus with trailing bytes", "audio/ogg", cat(raw("s.opus"), new Uint8Array([0x4f, 0x67, 0x67, 0x53])), /after the last|OggS|truncated/);
 no("opus chained stream (two copies)", "audio/ogg", cat(raw("s.opus"), raw("s.opus")), /after the last/);
-test("vorbis (libvorbis default) is judged by its comment header", () => { if (!F["s.ogg"]) return; const r = checkMedia("audio/ogg", raw("s.ogg")); assert.equal(typeof r.ok, "boolean"); });
+test("vorbis is refused: Opus only in v0.3 (D22)", () => { if (!F["s.ogg"]) return; const r = checkMedia("audio/ogg", raw("s.ogg")); assert.equal(r.ok, false); assert.match(r.why, /Opus only/); });
+test("flac: a second VORBIS_COMMENT block is refused (D23)", () => {
+  const f = raw("s.flac"), blk = (last) => Uint8Array.from([(last ? 0x80 : 0) | 4, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const withN = (n) => cat(f.subarray(0, 4), Uint8Array.from([f[4] & 0x7f]), f.subarray(5, 42), ...Array.from({ length: n }, () => blk(false)), f.subarray(42));
+  const r = checkMedia("audio/flac", withN(2)); assert.equal(r.ok, false); assert.match(r.why, /more than one FLAC VORBIS_COMMENT|comment block/);
+});
