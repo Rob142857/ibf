@@ -40,6 +40,12 @@ test("K18: ED2 to ED5 links", () => {
   assert.match(errs(pay({ changes_hash: hh("9") })), /changes_hash does not match/);
 });
 
+test("K18: O14 media_ruleset form", () => {
+  assert.match(errs(pay({ media_ruleset: "ibf-media/01" })), /O14/);
+  assert.match(errs(pay({ media_ruleset: "ibf-media/0" })), /O14/);
+  assert.equal(checkRelease(pay({ media_ruleset: "ibf-media/12" }), ctx()).ok, true);
+});
+
 test("K18: ED5b recovery key repeats unchanged", () => {
   assert.match(errs(pay({ recovery_key_hash: hh("8") })), /ED5b: recovery_key_hash changed/);
   assert.match(errs(pay({ recovery_key_hash: "abc" })), /ED5b/);

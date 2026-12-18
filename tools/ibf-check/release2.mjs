@@ -28,6 +28,7 @@ export function checkRelease(p, ctx) {
   for (const k of KEYS) if (!(k in p)) bad(`${k}: missing (every field is always present, ED1)`);
   if (errors.length) return { ok: false, errors, trust: { proven: false, reason: "payload shape" }, anchored };
   if (p.format !== "ibf-release/2") bad("format must be ibf-release/2");
+  if (typeof p.media_ruleset === "string" && !/^ibf-media\/[1-9][0-9]*$/.test(p.media_ruleset)) bad("O14: media_ruleset must match ^ibf-media/[1-9][0-9]*$");
   // GV2 (decided 18 Dec) and ED6: every /2 release needs a time anchor; without one it is not a valid /2 release
   if (!ctx.anchor) bad("GV2/ED6: a /2 release has no anchor; an anchor is required for every /2 release");
   for (const k of ["publisher", "release", "media_ruleset"]) if (typeof p[k] !== "string" || !p[k]) bad(`${k}: must be a non-empty string`);
