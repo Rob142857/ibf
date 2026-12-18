@@ -376,7 +376,7 @@ Every cap is stated here once. Other sections refer to LM.
 | LM7 | Inflate output: the exact expected size; where none is known, 64 MiB and ratio 100:1. Inflate is streamed. |
 | LM8 | MP4: box depth 10; 100,000 boxes; 2 tracks; 1,000,000 samples per track. WebM: depth 8; 1,000,000 elements; ID length 4; size length 8. Ogg: one logical stream; comment header 16 KiB. FLAC: 16 metadata blocks, 64 KiB of metadata. Audio or video duration: declared equals counted, at most 4 hours. |
 
-OPEN: the earlier draft had both 50 and 100 megapixels. The accepted fix says "unify" without a number; 50 is written here. The byte count of "2 MB" is also not given.
+The image cap is 50 megapixels (50,000,000 pixels, width times height), as the checker walkers apply it (`media.mjs`). OPEN: the byte count of "2 MB" is not given (sealer owner).
 
 ---
 ## 2. Derived files (rules DF)
@@ -722,7 +722,7 @@ A blob is a file that is not a page image or a line. The index `attachments.json
   - No file or cell may begin with `<`.
   - JSON parses strictly: no duplicate keys, and depth as LM4.
   - A source table that is not NFC may be attached only with `role: data` and `text_exact: true`. A reader MUST NOT show its bytes inline; it shows `description`.
-  - OPEN: floats and string-length limits inside JSON blobs are not settled.
+  - A number in a JSON blob MUST be a plain integer: no fraction, no exponent, no `-0`, no leading zero, at most 16 digits, within plus or minus 2^53 - 1. A JSON blob holding any other number FAILS (checker: `strictjson.mjs`). OPEN: string-length limits inside JSON blobs are not set (owner Rob).
 - **AT5 Never run.** A reader MUST NOT execute a blob, auto-play it, or render video inline without the person asking. It shows `description` and a download or a sandboxed viewer. A reader SHOULD treat image blobs the same way.
 - **AT6 Linking.** A blob is tied to text by `anchors` and by a layer record with `rkind: "attachment-link"` and `value: {"blob": "<local>"}`. Visibility follows v0.2 Y9.
 - **AT7.** A non-public blob is a commitment (PV-H2). Its file is not in a public export and MUST NOT be pinned.
@@ -765,7 +765,9 @@ The result records checker name, version, `media_ruleset` and blob hash. The lab
 | Ogg | one Opus stream; OpusHead; OpusTags with empty vendor and no comments; page CRC verified | Vorbis; junk between pages; padding after the comments | packets |
 | WebM | VP8 or VP9 with Opus; minimal-length EBML sizes; zero-length-free `Void` not allowed; `MuxingApp` and `WritingApp` empty or absent; `Tags` only as `SimpleTag` `DURATION` | unknown-size elements; laced blocks; `Attachments`; `Chapters`; `ContentEncodings`; linked segments; `DateUTC`; `SegmentUID`; `Title`; track `Name`; `ENCODER` tags | block payloads |
 | MP4 | see the MP4 profile below | see the MP4 profile below | sample data beyond the NAL-type scan |
-| PNG, JPEG, WebP | OPEN: no allow-table (chunks, markers, order, count) is in the inputs | APNG and animated WebP | |
+| PNG | Signature; `IHDR` first (13 bytes, valid colour type and bit depth, compression 0, filter 0, interlace 0); `PLTE` at most once, before `IDAT`, length a multiple of 3 and at most 768; `tRNS` before `IDAT`; `gAMA`, `sRGB`, `cHRM`, `pHYs`, `sBIT`; consecutive `IDAT`; empty `IEND` last. Every chunk CRC verified. The joined `IDAT` data inflates to exactly height x (1 + ceil(width x channels x depth / 8)) bytes. | every other chunk (`tEXt`, `zTXt`, `iTXt`, `tIME`, `eXIf`, `iCCP`, APNG chunks, `CgBI`); interlace; a palette image with no `PLTE`; bytes after `IEND` | pixel values |
+| JPEG | SOI; APP0 only as the first segment, a 16-byte JFIF with no thumbnail; DQT; DHT; DRI; exactly one frame, SOF0 or SOF2, 8-bit, 1 to 4 components; at most 16 SOS scans; RST0 to RST7 inside scan data; EOI last. | every other marker (APP1 to APP15 incl. APP14 Adobe, COM, DNL, other SOF types); fill bytes; bytes between segments; bytes after EOI | entropy-coded data |
+| WebP | `RIFF` size equal to the file size; chunks `VP8 `, `VP8L`, `VP8X`, `ALPH` only; `VP8X` first, 10 bytes, no flag but alpha; alpha flag agrees with `ALPH`; canvas size equals bitstream size; odd chunks padded with a zero byte | every other chunk (`EXIF`, `XMP `, `ICCP`, `ANIM`, `ANMF`) | bitstream after the frame header |
 
 **MP4 profile.**
 - Allowed:
@@ -791,8 +793,8 @@ The result records checker name, version, `media_ruleset` and blob hash. The lab
   - extra bytes in `avcC`.
 
 **Open items for these tables.**
-- OPEN: whether WAV `fact` and WAVE_FORMAT_EXTENSIBLE, and WebM `Cues`, `SeekHead` and `CodecPrivate`, are allowed. They FAIL until named.
-- OPEN: JPEG APP14 handling, and the megapixel limit for progressive JPEG.
+- WAV: one `fact` chunk of exactly 4 bytes is allowed. WAVE_FORMAT_EXTENSIBLE is allowed when the `fmt ` chunk is 40 bytes, the extension size is 22, the sub-format is the standard PCM or IEEE-float GUID and valid bits do not exceed container bits. An 18-byte `fmt ` chunk is allowed only with extension size 0. WebM: `SeekHead` is allowed and every `Seek` entry MUST point at an element with the id it names. `Cues` is allowed with `CuePoint`, `CueTime`, `CueTrackPositions`, `CueTrack`, `CueClusterPosition`, `CueRelativePosition` and `CueDuration` only. `CodecPrivate` is allowed up to 16,384 bytes and is not inspected. (From `media-audio.mjs` and `media-webm.mjs`; not yet tested by the spec owner.)
+- A JPEG with an APP14 (Adobe) segment FAILS. Progressive JPEG (SOF2) is allowed under the same 50-megapixel cap as baseline.
 - OPEN: the MP4 rules need test files. The blank tool strings have not been tested against real encoder output.
 - OPEN: whether MP4 stays in class V or becomes optional.
 
