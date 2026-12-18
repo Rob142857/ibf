@@ -31,7 +31,7 @@ Merkle v2 is unchanged. Typed tree leaves (a "Merkle v3") are not used; the atta
 **Compatibility.**
 - C1. A v0.2 seal (`ibf-manifest/1`, `ibf-release/1`) stays checkable under the v0.2 rules. It stays checkable for as long as the algorithms are considered secure and the records are held. KY4 says what a revocation does.
 - C2. A v0.3 package carries `format: "ibf/0.3"` in `book.json`. If it is sealed, the seal MUST be `ibf-manifest/2` with `ibf-release/2`. A package is sealed as /1 or as /2, never both.
-- C3. A checker that does not recognise a `format` string MUST report UNKNOWN VERSION (section 9.2). It MUST NOT report PASS.
+- C3. A checker that meets a well-formed `format` string with a higher version number than it knows (for example `ibf-proof/9`) MUST report UNKNOWN VERSION (section 9.2). A malformed `format` string (for example `ibf-release/01`) is FAILED. Neither may report PASS.
 - C4. The first publish.maatara.io test link accepts v0.2 seals only. Until a stated version bump it answers UNKNOWN VERSION for a /2 seal.
 - C5. For /2 seals this file replaces sections A, D, E and E2 of the v0.2.1 addendum and amends its sections B and C as stated in sections 7 and 9. The addendum is to be rewritten to match this file wherever they differ.
 
@@ -104,7 +104,7 @@ The only normative range vectors are `sealer/vectors/ibf-range-vectors-v1.json`.
 - **Parsing.** Input JSON is parsed strictly as in SEALING section 2.
 - **Decimals.** A decimal is a string matching `^-?(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$`, at most 20 characters. Time offsets are integer milliseconds.
 - **Time.** `YYYY-MM-DDTHH:MM:SSZ`, as in SEALING section 2.
-- **Unknown fields.** A sealed form, payload, manifest, history, change list, proof, proof bundle or redaction log with a field this file does not name FAILS. An unrecognised `format` value gives UNKNOWN VERSION.
+- **Unknown fields.** A sealed form, payload, manifest, history, change list, proof, proof bundle or redaction log with a field this file does not name FAILS. A well-formed `format` value with an unknown higher version gives UNKNOWN VERSION; a malformed one FAILS.
 
 ### 1.2 Characters and direction (rules CH)
 - **CH1.** v0.3 has one normative character list. Every sealed string MUST be Unicode NFC under Unicode 16.0 and MUST NOT contain any of the following.
@@ -834,15 +834,16 @@ Every checker prints one overall result. The first matching row wins.
 | Order | Result | Exit | When |
 |---|---|---|---|
 | 1 | (unreadable input) | 2 | input cannot be read or parsed |
-| 2 | UNKNOWN VERSION | 4 | unrecognised `format` |
+| 2 | UNKNOWN VERSION | 4 | well-formed `format` with a higher version than the checker knows |
 | 3 | FAILED | 1 | any rule FAIL or left unrun |
-| 4 | ERROR | OPEN | implementation abort (W6) |
+| 4 | ERROR | 2 | implementation abort (W6) |
 | 5 | INCOMPLETE (n blobs not checked) | OPEN, non-zero | AT9 |
 | 6 | NOT PROVEN | 3 | all rules pass, but the signer is not confirmed or KY4 applies |
 | 7 | PASS-REDACTED (n of public_count) | 0 | RX4 |
 | 8 | PASS (PARTIAL) | 0 | checks skipped by request, or PC4 |
 | 9 | PASS | 0 | |
 
+- The overall results above are the only result words a surface shows. PARTIAL and FAIL are rule-level words only (so are proof and seal sub-results).
 - Rule-level statuses are PASS, FAIL, SKIP, WARN and NOTE. WARN and NOTE do not change the result.
 - Run completeness is reported as COMPLETE, PARTIAL or `order NOT audited` (PC rules).
 - Trust is PROVEN or NOT PROVEN.
