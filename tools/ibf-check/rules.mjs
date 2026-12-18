@@ -92,6 +92,9 @@ export function checkFiles(V, S) {
   if (!V.exists(P("book.json"))) return [{ rule: "K1", ok: false, what: "book.json missing", piece: "" }];
   const book = readJson(P("book.json"));
   const coll = book.collection || "";
+  // D1/D16 (C3): a well-formed ibf/<number> this checker does not know is UNKNOWN VERSION, never PASS. Known: v0.2 and v0.3.
+  if (typeof book.format === "string" && /^ibf\/[0-9]/.test(book.format) && !["ibf/0.2", "ibf/0.3"].includes(book.format))
+    return [{ rule: "K2", ok: false, what: `book.json: format "${book.format.slice(0, 20)}" is not a version this checker knows`, piece: "book.json", unknownVersion: true }];
   // Profile text-book/1: same format, no page images (profile draft 17 Dec 2026). Until the shipped schemas list it, the same
   // change is made in memory: book.schema accepts the profile, and the leaf schema loses `image` (leaf-text.schema.json if present).
   const isText = book.profile === "text-book/1";

@@ -124,3 +124,18 @@ test("schema checker: the keywords the format uses behave", () => {
   assert.ok(validate(sc, { a: "x", z: 1 }).some((m) => m.includes("unknown field")));
   assert.ok(validate(sc, { a: "x", c: [] }).length && validate(sc, { a: "x", c: [-1] }).length);
 });
+
+test("D1/D16/D2: ibf/0.3 is accepted, an unknown ibf/9 is UNKNOWN VERSION exit 4, NOT PROVEN exits 3", opts, async () => {
+  const { overall } = await import("../result.mjs");
+  assert.deepEqual(overall([{ rule: "K2", ok: true }], null), { result: "PASS", exit: 0 });
+  assert.deepEqual(overall([{ rule: "K2", ok: true }], { status: "SKIPPED" }), { result: "PASS (PARTIAL)", exit: 0 });
+  assert.deepEqual(overall([{ rule: "K2", ok: true }], { status: "NOT PROVEN" }), { result: "NOT PROVEN", exit: 3 });
+  assert.deepEqual(overall([{ rule: "K2", ok: false }], { status: "NOT PROVEN" }), { result: "FAILED", exit: 1 });
+  assert.deepEqual(overall([{ rule: "K2", ok: false, unknownVersion: true }], null), { result: "UNKNOWN VERSION", exit: 4 });
+  const cli = (a) => spawnSync(process.execPath, ["tools/ibf-check/ibf-check.mjs", ...a], { encoding: "utf8" });
+  for (const [fmt, code] of [["ibf/0.3", null], ["ibf/9.0", 4]]) {
+    const d = mkdtempSync(join(tmpdir(), "ibf-fmt-")); cpSync(SAMPLE, d, { recursive: true });
+    const b = JSON.parse(readFileSync(join(d, "book.json"), "utf8")); b.format = fmt; writeFileSync(join(d, "book.json"), JSON.stringify(b, null, 1));
+    try { const r = cli([d, "--schemas", SCHEMAS]); if (code) { assert.equal(r.status, code); assert.match(r.stdout, /RESULT: UNKNOWN VERSION/); } else assert.doesNotMatch(r.stdout, /FAIL K2/); } finally { rmSync(d, { recursive: true, force: true }); }
+  }
+});

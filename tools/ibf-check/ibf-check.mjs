@@ -2,13 +2,14 @@
 // IBF package checker, v0.2 rules K1..K11, plus K12 (signature) only through the sealer, never re-done here. Apache-2.0.
 // Node command line: reads a package folder and the JSON Schemas of the format. The rules themselves live in rules.mjs (runtime-neutral).
 //   node tools/ibf-check/ibf-check.mjs <package-dir> [--schemas <dir>] [--key-history <file>] [--json]
-//   exit 0 = every rule PASS, 1 = any FAIL, 2 = the package cannot be read
+//   exit 0 = PASS or PASS (PARTIAL), 1 = FAILED or ERROR, 2 = the package cannot be read, 3 = NOT PROVEN, 4 = UNKNOWN VERSION (spec 9.2)
 // Schemas: --schemas <dir>, else env IBF_SCHEMAS, else spec/schemas in this repo.
 import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join, resolve, relative, delimiter, isAbsolute } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { checkFiles, validate, summary, report } from "./rules.mjs";
+import { overall } from "./result.mjs";
 export { validate, summary, report };
 
 const DEFAULT_SCHEMAS = fileURLToPath(new URL("../../spec/schemas", import.meta.url)); // the schemas that ship in this repo
@@ -72,5 +73,7 @@ if (process.argv[1] && process.argv[1].endsWith("ibf-check.mjs")) {
   const sig = k12(dir, { keyHistory });
   console.log(a.includes("--json") ? JSON.stringify([...summary(results), ...(sig ? [{ rule: "K12", status: sig.status, message: sig.message }] : [])], null, 1) : report(results) + (sig ? "\n" + sig.message : ""));
   if (sig && sig.status !== "PASS") console.log("NOTE the book is NOT proven sealed until K12 says PASS: run `ibf-seal verify <package> --key-history <your pinned key file>`.");
-  process.exit(results.some((r) => !r.ok) || (sig && (sig.status === "NOT PROVEN" || sig.status === "ERROR")) ? 1 : 0);
+  const o = overall(results, sig);   // spec 9.2: one overall result and its exit code
+  if (!a.includes("--json")) console.log("RESULT: " + o.result + "\nrights: claimed by signer, not verified");
+  process.exit(o.exit);
 }

@@ -55,7 +55,7 @@
  ],
  "properties": {
   "format": {
-   "const": "ibf/0.2"
+   "enum": ["ibf/0.2", "ibf/0.3"]
   },
   "collection": {
    "$ref": "#/$defs/collection_id"
