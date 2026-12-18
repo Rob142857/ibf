@@ -153,16 +153,17 @@ Each tag is the exact ASCII bytes shown, with no terminator and no length prefix
 | `IBF_CHANGES_v1` | `changes_hash` | ED8 |
 | `IBF_CITE_v1` | citation check | CT5 |
 | `IBF_KEYROTATE_v1`, `IBF_KEYREVOKE_v1` | key history (unchanged from SEALING section 9) | KY1 |
-| `IBF_EDITION_v2` (PROPOSED) | `edition_hash` of an `ibf-edition/2` record | ED13 |
-| `IBF_REDACTION_v1` (PROPOSED) | redaction log entry hash | RX2 |
+| `IBF_EDITION_v2` ((proposed by the sealer owner, not yet implemented)) | `edition_hash` of an `ibf-edition/2` record | ED13 |
+| `IBF_REDACTION_v1` ((proposed by the sealer owner, not yet implemented)) | redaction log entry hash | RX2 |
+| `IBF_EDSET_v1` (proposed by the sealer owner, not yet implemented) | `prev_edition_records_hash` in ED7 | ED7 |
 
 Signature context strings (ASCII):
 - `ibf-release-v2`.
-- `ibf-edition-v2` (PROPOSED).
+- `ibf-edition-v2` ((proposed by the sealer owner, not yet implemented)).
 - `ibf-redaction-v1`.
 - `ibf-key-rotate-v1` and `ibf-key-revoke-v1`.
 
-OPEN: the inputs say the edition record "gains" fields but do not name a new format, tag or context. They also give no tag for the redaction digest. The rows marked PROPOSED need the sealer owner's confirmation.
+(proposed by the sealer owner, not yet implemented) An `ibf-edition/2` record has `edition_hash = H("IBF_EDITION_v2" || JCS(record))` and is signed with pure ML-DSA-87, ctx = ASCII `ibf-edition-v2`, M = the 48 digest bytes. An `ibf-edition/1` record keeps `IBF_EDITION_v1` and `ibf-edition-v1`. A /2 release MUST carry only `ibf-edition/2` records. The redaction entry hash uses `IBF_REDACTION_v1` (RX2) and the context `ibf-redaction-v1`.
 
 ### 1.5 Piece hashing and gating
 - **PV-H1.** Public piece hash: `h = H("IBF_PIECE_v2" || JCS(piece))`, where `piece` is the sealed form of section 1.6.
@@ -174,7 +175,7 @@ OPEN: the inputs say the edition record "gains" fields but do not name a new for
   - `decoy_seed` is one secret 32-byte seed per release.
   - A release has at most `max(16, public_count)` decoys.
   - Decoys only bound hidden data. A decoy cannot be proven to be a decoy, and uniqueness of gated ids is not proven.
-  - OPEN: whether `i` starts at 0 or 1, and the exact decoy count. The sealer owner's text is missing.
+  - (proposed by the sealer owner, not yet implemented) `i` runs from 0 to `D-1`. `decoy_seed` enters as its 32 raw bytes; `decimal(i)` is ASCII with no leading zero; `decoy_i = H("IBF_DECOY_v2:" || decoy_seed || decimal(i))`. `D` is chosen by the publisher, `0 <= D <= max(16, public_count)`, default 0; a sealer refuses a larger `D`. If a decoy equals any other tree leaf the sealer aborts and the publisher reseals with a fresh seed (M3). The seed and count are kept only in the private salts file (`decoy_seed`, 64 hex; `decoy_count`, integer). A checker cannot test the bound; given the salts it recomputes each decoy and checks it is in `gated`. OPEN: the salts-file layout and the `--decoys` flag are not confirmed against SEALING section 10.
 - **PV3.** A layer record `value` MUST be inside the JCS subset. A package that breaks this cannot be sealed, and the checker names the record.
 - **PV4.** Gaps in ids can show where gated records sit. A publisher who minds MUST keep gated records in a separate collection.
 - **PV5.** Not sealed, by design:
@@ -292,7 +293,7 @@ OPEN: `entity.schema.json` was not supplied. The key names `form` and `external_
 | `sha3_384` | s | yes | no | over the stored bytes |
 | `bytes` | i | yes | no | |
 
-OPEN: the inputs do not say how `<local>` is derived from `path`.
+(proposed by the sealer owner, not yet implemented) `<local>` is `path`, byte for byte: the id MUST equal `<coll>/~file/` + `path`. `path` MUST match I-f and MUST be one of `book.json`, `recipes.log`, `images.json`, `attachments.json`, `ipfs/cids.json`, `search/embeddings-manifest.json`, `search/chunks.public.jsonl`. A gated split is a commitment with no id (DF2); its hidden sealed form follows the same rule.
 
 **`blob`**, id `<coll>/~blob/<local>`
 
@@ -318,8 +319,8 @@ OPEN: the inputs do not say how `<local>` is derived from `path`.
 | `anchor` | s | yes | no | the anchored piece id |
 | `records` | [s] | yes | no | ids of the layer records anchored on it, in byte order |
 
-- An `aidx` piece is built per audience. It lists the layer records anchored on one piece, so a resolver can list the corrections and withdrawals on a cited piece without re-hashing the line.
-- OPEN: the inputs name the kind and id but not its fields, nor the id form when the anchor is itself a `~` piece. The field names above are proposed.
+- (proposed by the sealer owner, not yet implemented) One `aidx` piece is built for each public piece that at least one public layer record names in `anchors`. It lists the layer records anchored on that piece, so a resolver can list the corrections and withdrawals on a cited piece without re-hashing the line. `records` is never empty, in strictly ascending byte order, public records only. No gated `aidx` is built (DF4). An `aidx` piece is never an anchor. The checker recomputes every `aidx`; a missing, extra or different one FAILS.
+- (proposed by the sealer owner, not yet implemented) The local of an `aidx` id is the anchor id with `<coll>/` removed (for example `0016` or `0016/t03`). When the anchor is itself a `~` piece the local is `x` followed by the first 32 hex characters of `H(ASCII bytes of the anchor id)`, computed with no tag (an untagged use, noted for tag table 1.4). The two forms cannot collide (one starts with a digit).
 
 ### 1.7 Manifest `seal/manifest.json` (rules M)
 ```
@@ -393,7 +394,7 @@ The image cap is 50 megapixels (50,000,000 pixels, width times height), as the c
 - **DF2.** Each derived file is split by visibility (for example `search/chunks.public.jsonl` and `search/chunks.gated.jsonl`). Only the public split is a public `file` piece. A gated split is a commitment.
 - **DF3.** There is one root per release. A public export ships only public content. It verifies the public region plus the commitments as listed in the manifest.
 - **DF4.** A public derived file names, counts, hashes or describes no non-public item.
-- **DF5.** A hash of gated content in `recipes.log` or in provenance is salted. OPEN: the salting formula is missing.
+- **DF5.** A hash of gated content in `recipes.log` or in provenance is salted. (proposed by the sealer owner, not yet implemented) Public data never carries a hash of gated content: in a public record or split a hash field that would refer to gated content MUST be `""` (`input_hash`, `output_hash`, `before_h`, and the hashes in `recipes.log`; `after_h` is always a public `h`). A non-public record refers to a gated piece by its PV-H2 commitment. An unsalted hash of gated bytes MUST NOT appear in any sealed public piece.
 - **DF6.** Vectors (the embeddings file) are not sealed. The embeddings manifest, which names the chunk hash and the model, is.
 - **DF7.** A sealed /2 package holds no file that this specification does not name. `book.json.files` adds none.
 - **DF8.** `book.json` is sealed whole as a `file` piece. OPEN: the earlier draft promised a list of unsealed `book.json` fields with reasons. That list is missing, as is the answer to how `book.json` differs per audience.
@@ -454,7 +455,7 @@ Field rules:
   - A sealer MUST refuse to sign without a K19 pass.
   - A checker judges each blob against the sealed rule-set version. It separately reports "fails current rule set" when a newer set would refuse the blob.
   - Signature validity and media conformance are two results.
-  - OPEN: the identifier string is not fixed by the inputs. `ibf-media/1` is proposed for this revision.
+  - (proposed by the sealer owner, not yet implemented) The identifier is `ibf-media/1`. `media_ruleset` is never `""`, also when the package has no blobs, and MUST match `^ibf-media/[1-9][0-9]*$`; any other shape FAILS K18. A well-formed version the checker does not implement is a K19 FAIL (W7), not UNKNOWN VERSION.
 - **ED5b.** `recovery_key_hash` is `""`, or the fingerprint of a pre-committed recovery key. It may be set only in release 1 and MUST then repeat unchanged (KY6).
 - **ED5c.** `signed_at` is the signing time as claimed by the signer (GV3).
 - **ED6 Anchor.** The time anchor is not in the payload; that would be circular.
@@ -489,7 +490,7 @@ Field rules:
 - The last entry is this release, so it is always `seal_version` 2. Its `release_digest` is `""`, because the digest includes `history_hash`.
 - Entries 1..N-1 carry their digest. Entry N-1's `release_root` equals `prev_release_root`.
 - `prev_edition_records_hash` in entry k commits the set of edition records of release k-1 (ED13). `prev_redaction_log_hash` commits that release's redaction log (RX2). Both are `""` in entry 1 or when the set is empty.
-- OPEN: the formula and tag for these two hashes are not in the inputs.
+- (proposed by the sealer owner, not yet implemented) `prev_edition_records_hash` = `H("IBF_EDSET_v1" || JCS([e_1..e_m]))`, where each `e_i` is the `edition_hash` of one edition record of release k-1 that exists when release k is signed, sorted ascending as hex strings, no duplicates; `""` when m = 0 and in entry 1. `prev_redaction_log_hash` is the `entry_hash` (RX2) of the last entry of the k-1 redaction log when release k is signed, `""` if none. A checker recomputes the first when it holds the records; the second MUST equal the `entry_hash` of some entry in the current log. OPEN: how /1 edition records (which have no `signed_at`) are selected: all of them, or SKIP.
 - **Extension rule.** A reader that holds an older history MUST refuse a new one that is not an extension of it. Extension means: for every old entry i, `release_number`, `edition_id` and `release_root` are equal, and `release_digest` is equal if the old entry had one.
 - **Roll-back.**
   - A source that offers as CURRENT a release with a lower N than one the reader has seen is refused.
@@ -528,7 +529,7 @@ Field rules:
   - The log is append-only. Each entry carries the hash of the previous entry.
   - It is signed with context `ibf-redaction-v1` by a key valid at `redacted_at` (KY2, KY3).
   - It is committed by the next history entry (ED7).
-  - OPEN: the full log schema, the entry-hash formula, the `reason_code` values and any bound on the number of redactions are missing.
+  - (proposed by the sealer owner, not yet implemented) Log file `seal/redactions/<edition_id>.json`: `{"format":"ibf-redactions/1","collection","edition_id","entries":[{"seq","edition_id","id","h","redacted_at","reason_code","key_id","prev_entry_hash","sig"}]}`. `body` is the entry without `sig`; `entry_hash = H("IBF_REDACTION_v1" || JCS(body))`; `sig` is pure ML-DSA-87, ctx `ibf-redaction-v1`, M = the 48 bytes of `entry_hash`, 9254 lowercase hex. A log FAILS unless: `seq` runs 1..n; `prev_entry_hash` is `""` at 1, else the previous `entry_hash`; each entry's `edition_id` equals the file's; `{id, h}` is an entry of `public` in that edition's manifest and no `id` repeats; `redacted_at` never decreases; `key_id` is in the key history, the signature verifies, and KY2 and KY3 hold with `redacted_at` in place of `signed_at`. `reason_code` matches `^[a-z]+(-[a-z]+)*$`, at most 32 characters. OPEN (owner Rob): the allowed `reason_code` values and any bound on entries. The checker owner assigns a K id to this rule.
 - **RX3 Cascade.** A redaction MUST also redact, whole, every public `file` piece, leaf image and blob whose bytes contain the redacted content. A checker cannot test this; it is the publisher's duty.
 - **RX4.** A checker treats a redacted piece as present-by-hash and reports PASS-REDACTED with `n of public_count`. A reader MUST show that status on the title screen. A resolver returns the redaction notice instead of the content.
 - **RX5.** Limits, stated plainly:
@@ -544,14 +545,14 @@ Field rules:
  "form":"bundle|epub|pdf","audience","sealed_release","release_digest",
  "product_sha3_384","product_bytes","isbn","doi","deposit_receipt","signed_at","key_id"}
 ```
-- The format string is PROPOSED (section 1.4).
+- The format string is `ibf-edition/2` (section 1.4).
 - `form: "bundle"` means the package archive (P8).
 - Hash and signature are as SEALING section 8, with the v2 tag and context.
 - An edition record names exactly one product.
 - There is at most one record per (release, form, audience). A second is refused.
 - `product_sha3_384` and `product_bytes` are REQUIRED for every form other than `bundle`, and for `bundle` when `isbn` is set. Otherwise they are `""` and 0.
 - `deposit_receipt` is `""` until a receipt exists (GV5).
-- OPEN: the file naming for several records of one edition id, and the values of `audience`, are not in the inputs.
+- (proposed by the sealer owner, not yet implemented) For /2 the name is always `seal/editions/<edition_id>.<form>.<audience>.json`, with `.sig` (9254 lowercase hex and one newline) beside it; the short name `<edition_id>.json` is /1 only. Name regex: `^([a-z0-9]+(?:-[a-z0-9]+)*\.r[1-9][0-9]{0,3})\.(bundle|epub|pdf)\.([a-z0-9]+(?:-[a-z0-9]+)*)\.(json|sig)$`; groups 1 to 3 MUST equal the record's `edition_id`, `form` and `audience`. `audience` matches `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 32 characters. OPEN (owner Rob): the allowed `audience` values.
 
 **ED14 ISBN.** The wording is from ISBN-RECONCILED.md only. No agency text is claimed as read.
 1. The publisher brings their own ISBN from their national agency. It is recorded as publisher-asserted in the edition record. Only the format is validated: 13 digits, prefix 978 or 979, and the check digit. This specification never issues, sells, holds or transfers an ISBN.
@@ -756,7 +757,7 @@ The result records checker name, version, `media_ruleset` and blob hash. The lab
   - Work is bounded by the LM counts and by bytes read.
   - There is no decode beyond the structure walk.
   - A time-out is an implementation abort reported as ERROR, never FAIL.
-  - OPEN: the bytes-read multiplier is not given.
+  - (proposed by the sealer owner, not yet implemented) A walker reads at most `2 x bytes + 65,536` bytes of a blob in total (`bytes` = sealed size; re-reads and seeks count). Exceeding the budget is ERROR (exit 2), never FAIL. No wall-clock limit is normative. OPEN: AT10 says "single read"; the second allowance covers back-references (WebM SeekHead and Cues, MP4 sample tables).
 - **W7.** Unimplemented or OPEN table = FAIL.
 
 **Per-format tables.** Anything not listed FAILS under W1.
