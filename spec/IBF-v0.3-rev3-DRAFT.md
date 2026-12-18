@@ -827,6 +827,7 @@ K1 to K11 keep their v0.2 meaning. K12 stays reserved for the sealing tool. Each
 | K18 | ED1 to ED5c, KY2, KY3; `public_count` equals the number of public manifest entries; anchor status (ED6) |
 | K19 | Blob index; each file's size and hash; AT2 to AT4, AT11; W1 to W7 under the sealed `media_ruleset`; LM2, LM6 to LM8; leaf images (section 8b) |
 | K20 | CID1: every entry recomputes; public items only |
+| K21 | RX2: redaction log shape, hash chain, signatures and manifest links (`ibf-redactions/1`) |
 | K10 (extended) | ED13, ED14 |
 | K11 (extended) | No non-public piece of any kind, blob, split or field in a public export (DF3, DF4). A public export holds no field, file or record the schemas do not name. |
 
