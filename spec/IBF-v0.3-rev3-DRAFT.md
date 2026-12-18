@@ -1,6 +1,8 @@
-# IBF v0.3 revision 2 (DRAFT spec text, 18 Dec 2026)
+# IBF v0.3 revision 3 (DRAFT spec text, 19 Dec 2026)
 
-**Status.** Draft text only. Nothing here is built, certified, published or pinned. This file replaces `spec/IBF-v0.3-DRAFT.md`.
+**Status.** Draft text only. Nothing here is built, certified, published or pinned. This file replaces `spec/IBF-v0.3-rev2-DRAFT.md` and `spec/IBF-v0.3-DRAFT.md`.
+
+**Rev 3 changes (19 Dec).** (1) The owner's governance picks of 18 Dec are written in (GV1, GV2, GV5, GV8 patent scope, MP4). (2) Checker/spec agreements with the checker owner: UNKNOWN VERSION only for well-formed higher versions; ERROR exits 2; one result word list; CSV rows end in LF; the media tables and extension table. (3) Clarifications: a leaf id covers its lines for PR4; a range parent chain is at most 8 ranges including itself and only a direct parent counts; a leaf `last` takes in all its lines; a `revoked_at` in the future is a WARN and trust stays NOT PROVEN; ED7 roll-back is reader logic, not a checker rule. Section 11 still lists what is open.
 
 - Revision 2 folds the old section 12 (the "RT rules") into sections 1 to 9. It closes the red-team findings and implementer ambiguities that were accepted on 18 Dec.
 - Each rule is stated in one place. Other sections refer to it by its id.
@@ -36,16 +38,16 @@ Merkle v2 is unchanged. Typed tree leaves (a "Merkle v3") are not used; the atta
 - C5. For /2 seals this file replaces sections A, D, E and E2 of the v0.2.1 addendum and amends its sections B and C as stated in sections 7 and 9. The addendum is to be rewritten to match this file wherever they differ.
 
 ### 0.3 Governance (rules GV)
-Every GV rule is **proposed, awaiting owner decision**. None is in force.
+GV1, GV2, GV5 and the patent scope in GV8 were decided by the owner on 18 Dec 2026 (button answers; recorded in RME's decisions log). They are marked **decided**. Every other GV rule is **proposed, awaiting owner decision**. Nothing here is in force until the standard is published.
 
-- **GV1 Controller (proposed, awaiting owner decision).** The change controller of this specification is RME at first. Control is written to move to a foundation or other neutral body. A succession rule names who takes over if the controller ceases. Normative text names roles and bodies, never persons.
-- **GV2 Anchor (proposed, awaiting owner decision).** A time anchor (ED6) is optional for the test link. It is required for every /2 release at public launch.
+- **GV1 Controller (decided 18 Dec).** The change controller of this specification is RME at first. Control is written to move to a foundation or other neutral body. A succession rule names who takes over if the controller ceases. Normative text names roles and bodies, never persons.
+- **GV2 Anchor (decided 18 Dec).** A time anchor (ED6) is required for every /2 release from the start. A release without one is not a valid /2 release. OPEN: which anchor scheme is supported first and who runs it (owner decision pending); until then the checker only echoes the anchor status.
 - **GV3 Signed time (proposed, awaiting owner decision).** The release payload and the edition record carry a signed `signed_at`. Key validity uses `signed_at` and never `rights_claim.asserted_at` (KY2).
 - **GV4 Redaction log (proposed, awaiting owner decision).** Redactions are recorded in a signed, append-only log (RX rules).
-- **GV5 Deposit receipt (proposed, awaiting owner decision).**
-  - A copy of the payload, signature and key history of each public edition SHOULD be lodged with a deposit body.
+- **GV5 Deposit receipt (decided 18 Dec).**
+  - RME keeps a copy of the payload, signature and key history of each public edition. A publisher SHOULD also lodge a copy with a deposit body of its choice.
   - The edition record carries a `deposit_receipt` field (ED13).
-  - OPEN: the deposit body, the form of a receipt, and whether a receipt can be added after the record is signed. The owner's decision is missing.
+  - OPEN: the form of a receipt, and whether a receipt can be added after the record is signed.
 - **GV6 Registries (proposed, awaiting owner decision).**
   - Additions to the registries are decided by RME, with a public record of each decision and a way to appeal.
   - The registries are: zones, piece kinds, layer record kinds, media types, `made_by` values, anchor schemes and `sig_alg`.
@@ -56,7 +58,7 @@ Every GV rule is **proposed, awaiting owner decision**. None is in force.
   - On a migration the publisher countersigns each old release root under the new algorithm. The old seals stay checkable under their own version.
 - **GV8 Policy items (proposed, awaiting owner decision).** The following are owner choices.
   - Versioning and stability policy; errata process; spec licence; security contact.
-  - A royalty-free patent commitment. Its scope is the container and seal rules only. Codecs named in section 8b are excluded from any such commitment.
+  - Patent promise (decided 18 Dec): royalty-free for the container, the hashing and the seal rules only. Codecs carry their own licences and are excluded. WebM with VP9 and Opus is the main media route. OPEN: the exact legal text (a legal opinion is not yet commissioned).
   - OPEN: the text of each item above. The owner's decision is missing.
 
 ### 0.4 Threat model
@@ -371,7 +373,7 @@ Every cap is stated here once. Other sections refer to LM.
 | LM2 | Blob size by class: T 20,971,520 bytes; A 134,217,728 bytes; V 536,870,912 bytes. All blobs together: 1,610,612,736 bytes. At most 5,000 blobs. |
 | LM3 | `description` and each untrusted string returned by a server: 2,000 code points (the unit is proposed, see section 11). Search query: 500 characters. `read`: 200 lines or one leaf. |
 | LM4 | JSON depth 32. Integer token 16 digits. One JSON Lines record 1,048,576 bytes. Layer `value` 16,384 bytes of JCS. Decimal string 20 characters. `<local>` 96 characters. |
-| LM5 | Key history 64 keys. Proof bundle 2 MB. `support` at most 2 x 53 hashes per run edge. Range `parent` chain 8 deep and acyclic. Decoys `max(16, public_count)`. `count` at most 2^53 - 1. |
+| LM5 | Key history 64 keys. Proof bundle 2 MB. `support` at most 2 x 53 hashes per run edge. Range `parent` chain at most 8 ranges, counting the range itself, and acyclic. Decoys `max(16, public_count)`. `count` at most 2^53 - 1. |
 | LM6 | Image (blob or leaf): 16,384 pixels per side, 50 megapixels, 268,435,456 decoded bytes, read from headers. JPEG: 4 components, 16 scans. |
 | LM7 | Inflate output: the exact expected size; where none is known, 64 MiB and ratio 100:1. Inflate is streamed. |
 | LM8 | MP4: box depth 10; 100,000 boxes; 2 tracks; 1,000,000 samples per track. WebM: depth 8; 1,000,000 elements; ID length 4; size length 8. Ogg: one logical stream; comment header 16 KiB. FLAC: 16 metadata blocks, 64 KiB of metadata. Audio or video duration: declared equals counted, at most 4 hours. |
@@ -419,7 +421,7 @@ Rules:
 - **PR1.** Steps are in time order. A step with `action` `ocr`, `translate` or `correct` by an actor of kind `ai` or `machine` MUST carry a `recipe` found in `recipes.log`.
 - **PR2.** `before_h` and `after_h` are piece hashes. `before_h` in edition N+1 SHOULD equal the `h` the piece had in edition N.
 - **PR3.** There is one record per leaf, not per line, unless a line has its own history.
-- **PR4.** A book SHOULD cover every leaf with a provenance record. The checker reports uncovered leaves as a NOTE.
+- **PR4.** A book SHOULD cover every leaf with a provenance record. The checker reports uncovered leaves as a NOTE. A leaf covered by a record counts all lines under it as covered.
 - **PR5.** Informative mapping to W3C PROV, not yet checked by a person: record = Activity set; `source` = Entity; `actor` = Agent; `changes` = wasDerivedFrom.
 - **MD3.** `actor.name` and `checked_by` MAY be a pseudonym or a role. A real name needs the person's consent before sealing.
 - **PR6.** A provenance record for a blob follows the same form.
@@ -459,7 +461,7 @@ Field rules:
   - It is an unsigned sidecar `seal/anchor/<edition_id>.<scheme>`. `<scheme>` is `ots`, `rfc3161` or `log`.
   - It holds a proof that `release_digest` existed at a time.
   - A checker reports `anchored: verified | present-not-checked | none`.
-  - GV2 says when an anchor is required.
+  - GV2: an anchor is required for every /2 release. A checker reports a missing anchor as a FAIL of the release rule in K18 for /2 seals (the checker owner to implement; today it echoes the status).
   - OPEN: which scheme is supported first and who runs it. The owner's decision is missing.
 
 ### 4.2 Keys and time (rules KY)
@@ -471,6 +473,7 @@ Field rules:
 - **KY4.** `signed_at` is the signer's own claim.
   - After a key's revocation, a release without a verified anchor earlier than `revoked_at` reports NOT PROVEN, with the reason.
   - So an unanchored seal is checkable until the signer's revocation, and an anchored one beyond it.
+  - A `revoked_at` in the future is a malformed history: the checker WARNs and trust stays NOT PROVEN.
 - **KY5.** A signer whose key is lost and who has no recovery key cannot issue editions, revocations or redactions. Such an orphaned collection stays verifiable but frozen.
 - **KY6.** A recovery key is optional. It may sign only a revocation and the endorsement of one new key.
 
@@ -576,7 +579,7 @@ Field rules:
 A `range` piece (section 1.6) gives a named run a sealed identity.
 
 - **RG1.** `first` and `last` MUST be public pieces of the release, with `first <= last` in byte order. The range is everything from `first` through `last`, plus all pieces under `last` if `last` is a leaf id.
-- **RG2.** Ranges of one `type` MUST NOT overlap unless one names the other as `parent`.
+- **RG2.** Ranges of one `type` MUST NOT overlap unless one names the other as `parent`. Only a direct parent counts, not a grandparent. A leaf `last` takes in every line under it, so a line-run range inside that leaf overlaps it. `first` and `last` are tested against public page and line ids only; a range cannot start or end on a `~` piece.
 - **RG3.** A range is cited as `@local` (CT2) and proven as in PF8.
 - **RG4.** The label is the publisher's name for the run. Sealing it does not prove it is right.
 - **RG5.** Existing `sections` layers stay as layers. A publisher MAY also seal the same boundaries as ranges.
@@ -669,7 +672,7 @@ check    = 10 lowercase hex
 - A proof piece is matched against its sealed form (PV9).
 
 ## 7. Content ids and pinning (rules CID)
-- **CID1.** `ipfs/cids.json` is a derived `file` piece (DF1). Each entry is `{id, of, cid, tree_cid, import_params}`.
+- **CID1.** `ipfs/cids.json` is a derived `file` piece (DF1). Each entry is `{id, of, cid, tree_cid, import_params}`. OPEN: how `tree_cid` and `import_params` are built is not in this file; the checker tests their shape only.
   - `cid` is CIDv1, base32, codec `raw`, multihash sha3-384.
   - It lists public items only.
   - There is no `folder_cid`. The folder CID goes in a detached, signed `ipfs/pin-record.json`.
@@ -796,7 +799,7 @@ The result records checker name, version, `media_ruleset` and blob hash. The lab
 - WAV: one `fact` chunk of exactly 4 bytes is allowed. WAVE_FORMAT_EXTENSIBLE is allowed when the `fmt ` chunk is 40 bytes, the extension size is 22, the sub-format is the standard PCM or IEEE-float GUID and valid bits do not exceed container bits. An 18-byte `fmt ` chunk is allowed only with extension size 0. WebM: `SeekHead` is allowed and every `Seek` entry MUST point at an element with the id it names. `Cues` is allowed with `CuePoint`, `CueTime`, `CueTrackPositions`, `CueTrack`, `CueClusterPosition`, `CueRelativePosition` and `CueDuration` only. `CodecPrivate` is allowed up to 16,384 bytes and is not inspected. (From `media-audio.mjs` and `media-webm.mjs`; not yet tested by the spec owner.)
 - A JPEG with an APP14 (Adobe) segment FAILS. Progressive JPEG (SOF2) is allowed under the same 50-megapixel cap as baseline.
 - OPEN: the MP4 rules need test files. The blank tool strings have not been tested against real encoder output.
-- OPEN: whether MP4 stays in class V or becomes optional.
+- MP4 stays allowed in class V; WebM is the preferred route (decided 18 Dec). The MP4 profile still needs test files (above).
 
 **Leaf images.**
 - Leaf images in `media/` are walked by the same image tables once those exist.
