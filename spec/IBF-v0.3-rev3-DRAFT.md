@@ -41,7 +41,7 @@ Merkle v2 is unchanged. Typed tree leaves (a "Merkle v3") are not used; the atta
 GV1, GV2, GV5 and the patent scope in GV8 were decided by the owner on 18 Dec 2026 (button answers; recorded in RME's decisions log). They are marked **decided**. Every other GV rule is **proposed, awaiting owner decision**. Nothing here is in force until the standard is published.
 
 - **GV1 Controller (decided 18 Dec).** The change controller of this specification is RME at first. Control is written to move to a foundation or other neutral body. A succession rule names who takes over if the controller ceases. Normative text names roles and bodies, never persons.
-- **GV2 Anchor (decided 18 Dec).** A time anchor (ED6) is required for every /2 release from the start. A release without one is not a valid /2 release. OPEN: which anchor scheme is supported first and who runs it (owner decision pending); until then the checker only echoes the anchor status.
+- **GV2 Anchor (decided 18 Dec).** A time anchor (ED6) is required for every /2 release from the start. A release without one is not a valid /2 release. Decided 19 Dec (Rob): the first supported scheme is OpenTimestamps (`ots`), posted by RME. Other schemes stay listed but a checker does not verify them; it echoes their status with a WARN.
 - **GV3 Signed time (proposed, awaiting owner decision).** The release payload and the edition record carry a signed `signed_at`. Key validity uses `signed_at` and never `rights_claim.asserted_at` (KY2).
 - **GV4 Redaction log (proposed, awaiting owner decision).** Redactions are recorded in a signed, append-only log (RX rules).
 - **GV5 Deposit receipt (decided 18 Dec).**
@@ -58,7 +58,7 @@ GV1, GV2, GV5 and the patent scope in GV8 were decided by the owner on 18 Dec 20
   - On a migration the publisher countersigns each old release root under the new algorithm. The old seals stay checkable under their own version.
 - **GV8 Policy items (proposed, awaiting owner decision).** The following are owner choices.
   - Versioning and stability policy; errata process; spec licence; security contact.
-  - Patent promise (decided 18 Dec): royalty-free for the container, the hashing and the seal rules only. Codecs carry their own licences and are excluded. WebM with VP9 and Opus is the main media route. OPEN: the exact legal text (a legal opinion is not yet commissioned).
+  - Patent promise (decided 18 Dec): royalty-free for the container, the hashing and the seal rules only. Codecs carry their own licences and are excluded. WebM with VP9 and Opus is the main media route. Decided 19 Dec (Rob): get a quote only for a legal opinion; no spend yet. OPEN: the exact legal text until a lawyer has read it.
   - OPEN: the text of each item above. The owner's decision is missing.
 
 ### 0.4 Threat model
@@ -463,7 +463,7 @@ Field rules:
   - It holds a proof that `release_digest` existed at a time.
   - A checker reports `anchored: verified | present-not-checked | none`.
   - GV2: an anchor is required for every /2 release. A checker reports a missing anchor as a FAIL of the release rule in K18 for /2 seals (the checker owner to implement; today it echoes the status).
-  - OPEN: which scheme is supported first and who runs it. The owner's decision is missing.
+  - Decided 19 Dec (Rob): `ots` (OpenTimestamps) is supported first, and RME posts the stamps. `rfc3161` and `log` are listed but not checked.
 
 ### 4.2 Keys and time (rules KY)
 - **KY1.** `seal/publisher-key.json`, rotation, revocation records, fingerprints and trust (trusted history, key pin) are as SEALING section 9.
@@ -536,7 +536,7 @@ Field rules:
   - a pin cannot be recalled;
   - the unsalted hash of a short, guessable line still lets anyone confirm a guess;
   - copies already made are not affected.
-- **RX6.** For the ISBN, a redaction is treated as a significant change (ED14).
+- **RX6.** For the ISBN, a legal redaction needs a new edition and a new ISBN (ED14 item 7, decided 19 Dec).
 
 ### 4.5 Edition record, ISBN, DOI, translation
 **ED13.** `seal/editions/<edition_id>[.<form>.<audience>].json`, with its `.sig` beside it:
@@ -565,7 +565,11 @@ Field rules:
    - An EPUB or PDF of the same text is a different product and needs its own ISBN.
    - Exports for different audiences need different ISBNs.
 6. A translation offered as its own product takes a new ISBN.
-7. A redaction is disclosed wherever the ISBN is shown. OPEN: whether a redacted edition may keep being offered under its ISBN. ISBN-RECONCILED section 3 lists the agency texts not yet read.
+7. Redaction and the ISBN (decided 19 Dec, Rob): a legal redaction makes a NEW edition with a NEW ISBN. The redacted text is never offered under the old ISBN again.
+   - The old edition keeps its record and stays resolvable (ED10), but its edition record is re-signed to show that it was withdrawn and which edition replaces it. (proposed field names, owner to confirm: `withdrawn: true`, `withdrawn_at`, `withdrawn_reason_code`, `superseded_by` = the new edition id.)
+   - A reader that shows the old ISBN MUST also show the withdrawal and the replacing edition.
+   - A checker emits WARN when it opens a withdrawn edition.
+   - ISBN-RECONCILED section 3 still lists the agency texts not yet read.
 8. An ISBN appears only with a `sealed_release`. It is never presented for a live site or unsealed content.
 9. Public wording is "records your ISBN".
 
@@ -966,7 +970,7 @@ Every checker prints one overall result. The first matching row wins.
 8. **Governance (findings 9, 11, 26).** Every GV rule awaits the owner. This includes the anchor scheme, the deposit body, the spec licence, the patent text and the security contact.
 9. **ISBN.**
    - The agency texts in ISBN-RECONCILED section 3 are unread.
-   - Whether a redacted edition keeps its ISBN.
+   - (Settled 19 Dec: a redacted edition does not keep its ISBN. Field names for the withdrawal notice still to confirm.)
    - Whether IBF is a distinct product form.
    - Whether an ISBN may be added after sealing.
    - The DOI and ISBN position.
